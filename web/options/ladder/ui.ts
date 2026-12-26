@@ -1,1 +1,175 @@
-import type { Mount } from "/src/ui/contract.ts"; export const mount: Mount = (root) => (s) => { root.textContent = s.kind; };
+import "@fontsource/coiny";
+import "@fontsource-variable/maple-mono";
+import "./style.css";
+import type { Skill } from "../../src/calc/player.ts";
+import type { Mount, State, View } from "../../src/ui/contract.ts";
+import { createDays } from "./days.ts";
+import { count, h, plays, setText } from "./dom.ts";
+import { createLadder } from "./ladder.ts";
+import { createList } from "./list.ts";
+import { fullName } from "./scale.ts";
+
+export const mount: Mount = (root, actions) => {
+  let kind: State["kind"] | "" = "", view: View | null = null, skill = "";
+  const choose = (id: string) => { skill = skill === id ? "" : id; if (view) show(view, false); };
+
+  // start
+  const file = h("input", { type: "file", accept: ".xml,text/xml", hidden: true });
+  file.addEventListener("change", () => { const f = file.files?.[0]; file.value = ""; if (f) actions.openFile(f); });
+  const error = h("p", { class: "error", role: "alert" });
+  const startTitle = h("h1", { tabindex: -1 }, "Your Etterna scores as an osu!mania dan");
+  const start = h("div", { class: "copy" },
+    startTitle, error,
+    h("p", {}, "Drop your Etterna folder or Etterna.xml anywhere on this page."),
+    h("div", { class: "buttons" },
+      h("button", { type: "button", class: "btn main", onclick: () => file.click() }, "Choose Etterna.xml"),
+      h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose the Etterna folder"), file),
+    h("p", {}, "The file is inside your Etterna folder: ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")),
+    h("p", {}, "Nothing is uploaded. Your scores are read in this browser."));
+  const reading = h("div", { class: "copy", role: "status" }, h("h1", { tabindex: -1 }, "Reading your scores"));
+
+  // result
+  const site = h("p", { class: "site" }, "Etterna Dan");
+  const who = h("p", { class: "player" });
+  const profile = h("select", { "aria-label": "Profile" });
+  profile.addEventListener("change", () => actions.pickProfile(Number(profile.value)));
+  const copied = h("span", { class: "said", "aria-live": "polite" }, "Copy link");
+  let timer = 0;
+  const share = h("button", { type: "button", class: "btn", onclick: async () => {
+    let said = "Link copied";
+    try { await actions.share(); } catch { said = "Couldn't copy, try again"; }
+    setText(copied, said);
+    clearTimeout(timer);
+    timer = window.setTimeout(() => setText(copied, "Copy link"), 2500);
+  } }, copied);
+  const over = h("button", { type: "button", class: "btn", onclick: () => actions.forget() });
+  const how = h("a", { class: "btn", href: "#how" }, "How it works");
+  const top = h("header", { class: "top" }, site, who, profile, h("div", { class: "acts" }, share, over, how));
+
+  const danTitle = h("h1", { class: "unseen", tabindex: -1 });
+  const noDan = h("div", { class: "copy no-dan" }, h("p", { class: "big" }, "No dan yet"), h("p", {}));
+  const rice = createLadder("rc", choose);
+  const hero = h("div", { class: "hero" }, danTitle, start, reading, noDan, rice.el);
+
+  const bar = h("div", { class: "bar", role: "progressbar", "aria-label": "Charts rated" }, h("i"));
+  const rated = h("p", {});
+  const progress = h("div", { class: "progress" }, rated, bar);
+  const askText = h("p", {});
+  const ask = h("div", { class: "ask" }, askText, h("button", { type: "button", class: "btn main", onclick: () => actions.openFolder() }, "Choose the Songs folder"));
+  const strip = h("div", { class: "strip" }, progress, ask);
+
+  const ln = createLadder("ln", choose);
+  const lnSection = h("section", { class: "long", "aria-labelledby": "ln-h" }, h("h2", { id: "ln-h" }, "Long notes"), h("p", { class: "note" }), ln.el);
+  const list = createList((id) => { skill = id; if (view) show(view, false); });
+  const days = createDays();
+  const point = (name: string, text: string) => h("div", {}, h("dt", {}, name), h("dd", {}, text));
+  const howSection = h("section", { class: "how", id: "how", "aria-labelledby": "how-h" }, h("h2", { id: "how-h" }, "How it works"),
+    h("dl", {},
+      point("Charts", "Every chart is rated at the rate you played, with Mania Tracker's open source dan calculator."),
+      point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means the play had no replay, so its osu! accuracy is an estimate."),
+      point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
+      point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
+      point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
+  const lower = h("div", { class: "lower" }, list.el, h("div", { class: "side" }, days.el, howSection));
+  const drop = h("div", { class: "drop", "aria-hidden": "true" }, h("p", {}));
+  root.replaceChildren(h("div", { class: "ladder-ui" }, top, h("main", {}, hero, strip, lnSection, lower), drop));
+  const ui = root.firstElementChild as HTMLElement;
+
+  // dropping works anywhere, in every state
+  let depth = 0;
+  const files = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+  const hovering = (on: boolean) => {
+    if (!on) depth = 0;
+    ui.classList.toggle("dragging", on);
+    setText(drop.firstElementChild!, view && !view.shared ? "Drop your Songs folder or a new Etterna.xml" : "Drop your Etterna folder or Etterna.xml");
+  };
+  window.addEventListener("dragenter", (e) => { if (files(e)) { e.preventDefault(); depth++; hovering(true); } });
+  window.addEventListener("dragover", (e) => { if (files(e)) e.preventDefault(); });
+  window.addEventListener("dragleave", (e) => { if (files(e) && --depth <= 0) hovering(false); });
+  window.addEventListener("drop", (e) => { if (!files(e)) return; e.preventDefault(); hovering(false); actions.openDrop(e.dataTransfer!); });
+
+  /** On the start page the text stands over the low steps; keep it clear of the ladder under it */
+  function seat() {
+    hero.style.minHeight = "";
+    const copy = kind === "start" ? start : kind === "reading" ? reading : null;
+    if (!copy || hero.clientWidth < 900) return;
+    const need = copy.offsetHeight + rice.heightAt(copy.offsetLeft + copy.offsetWidth) + 56;
+    hero.style.minHeight = `max(${need}px, calc(100svh - ${top.offsetHeight}px))`;
+  }
+  function layout() { rice.layout(); if (!lnSection.hidden) ln.layout(); days.layout(); seat(); }
+  let seen = 0;
+  new ResizeObserver(() => { if (ui.clientWidth !== seen) { seen = ui.clientWidth; layout(); } }).observe(ui);
+  document.fonts.ready.then(layout);
+
+  function show(v: View, arrive: boolean) {
+    view = v;
+    const { rice: r, ln: l, plays: all, unknown } = v.result;
+    /** plays filed under a skill, for results whose skills say less than their plays */
+    const filled = (k: Skill): Skill => ({ ...k, have: Math.min(k.need, Math.max(k.have, all.filter((p) => p.skills[0] === k.id && (p.status === "counts" || p.status === "outside")).length)) });
+    const several = v.profiles.length > 1 && !v.shared;
+    setText(who, v.shared ? `${v.name}'s result` : v.name);
+    who.hidden = several; profile.hidden = !several;
+    const names = v.profiles.join("\n");
+    if (several && profile.dataset.key !== names) {
+      profile.dataset.key = names;
+      profile.replaceChildren(...v.profiles.map((n, i) => h("option", { value: i }, n)));
+    }
+    if (several) profile.value = String(v.profile);
+    share.hidden = v.shared || r.dan == null;
+    setText(over, v.shared ? "Check your own dan" : "Start over");
+    over.classList.toggle("main", v.shared);
+
+    setText(danTitle, r.dan == null ? "No dan yet" : `${v.shared ? `${v.name}'s` : "Your"} dan is ${fullName(r.dan, "rc")}, ${r.dan.toFixed(2)}`);
+    noDan.hidden = r.dan != null;
+    const n = all.filter((p) => p.status === "counts" && p.side === "rc").length;
+    setText(noDan.lastElementChild!, `${n === 1 ? "1 play counts" : `${n} plays count`} so far. You get a dan at 4, each on a different chart.`);
+    rice.set({ dan: r.dan, skills: r.skills.map(filled), selected: skill }, arrive);
+
+    const credited = all.filter((p) => p.side === "ln" && p.dan != null).length;
+    lnSection.hidden = l.dan == null && !credited;
+    if (!lnSection.hidden) {
+      setText(lnSection.querySelector(".note")!, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : "Rougher than your dan, because Etterna doesn't record releases.");
+      ln.set({ dan: l.dan, skills: l.skills.map(filled), selected: skill }, false);
+    }
+
+    progress.hidden = !v.progress;
+    if (v.progress) {
+      const { done, total } = v.progress;
+      setText(rated, `Rating your charts: ${count(done)} of ${count(total)}`);
+      bar.setAttribute("aria-valuenow", String(done)); bar.setAttribute("aria-valuemax", String(total));
+      (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${total ? done / total : 0})`;
+    }
+    ask.hidden = !v.needsSongs || !unknown.length || v.shared;
+    setText(askText, `${plays(unknown.length)} ${unknown.length === 1 ? "is on a chart" : "are on charts"} this site doesn't know yet. Your Songs folder lets it rate them.`);
+    strip.hidden = progress.hidden && ask.hidden;
+
+    list.set(v.result, v.shared, skill);
+    days.set(v.days);
+  }
+
+  return (state) => {
+    const was = kind;
+    kind = state.kind;
+    const result = kind === "result";
+    ui.dataset.state = kind;
+    start.hidden = kind !== "start"; reading.hidden = kind !== "reading";
+    danTitle.hidden = who.hidden = share.hidden = over.hidden = lower.classList.toggle("bare", !result);
+    list.el.hidden = !result;
+    if (state.kind === "result") {
+      if (was !== "result") { skill = ""; list.reset(); }
+      show(state.view, was !== "result");
+    } else {
+      view = null;
+      noDan.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      setText(error, state.kind === "start" ? state.error ?? "" : "");
+      error.hidden = !error.textContent;
+      rice.empty();
+      seat();
+    }
+    if (result && was !== "result") hero.style.minHeight = "";
+    if (was && was !== kind) {
+      scrollTo(0, 0);
+      (result ? danTitle : kind === "start" ? startTitle : reading.querySelector("h1")!).focus({ preventScroll: true });
+    }
+  };
+};

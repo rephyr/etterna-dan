@@ -1,5 +1,6 @@
 // Small DOM helpers and the dan's written form. Text always goes in as text nodes.
-import { danName, type Side } from "/src/calc/labels.ts";
+import { danName, type Side } from "../../src/calc/labels.ts";
+import type { Play } from "../../src/calc/player.ts";
 
 export type Child = Node | string | null | false | undefined;
 type Props = Record<string, string | boolean | number | null | undefined | ((e: Event) => void)>;
@@ -70,4 +71,3 @@ export function groupCounted(plays: Play[]): Map<string, Play[]> {
   }
   return out;
 }
-import type { Play } from "/src/calc/player.ts";
