@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { accuracyFromJudges, accuracyFromReplay } from "../web/src/calc/accuracy.ts";
+import { danName } from "../web/src/calc/labels.ts";
+import { creditOffset, history, rate, type Chart } from "../web/src/calc/player.ts";
+import { packTable, RATES, Table, type ChartRow } from "../web/src/calc/table.ts";
+import { pack, unpack } from "../web/src/app/share.ts";
+import { explore, fromFiles } from "../web/src/etterna/folder.ts";
+import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
+import { engine } from "../tools/node-engine.ts";
+
+const key = (n: number) => `X${n.toString(16).padStart(12, "0")}${"0".repeat(28)}`;
+const xml = (scores: string, name = "Emi &amp; co") => `<?xml version="1.0"?>\n<Stats>\n<GeneralData>\n<DisplayName>${name}</DisplayName></GeneralData><Playlists><Chart Key='Xno' Pack='p' Song='s'/></Playlists>\n<PlayerScores>\n${scores}</PlayerScores></Stats>`;
+const score = (o: Partial<Score>): Score => ({ id: "S1", chart: key(1), song: "s", pack: "p", steps: "Hard", rate: 100, when: "2026-01-01 10:00:00", wife: 0.95, judges: [900, 90, 10, 0, 0, 0], passed: true, valid: true, ...o });
+const chart = (dan: number, tiles = ["tech"], more = {}): Chart => ({ notes: 1000, eligible: true, at: () => ({ dan, side: "rc", tiles, vibro: false, vibroShare: 0, ...more }) });
+
+test("dan names", () => {
+  assert.deepEqual(danName(12.85, "rc"), { level: 13, step: "-", name: "Gamma" });
+  assert.equal(danName(9.35, "rc").step, "++");
+  assert.equal(danName(12.6, "rc").step, "--");
+  assert.equal(danName(25, "rc").name, "Kappa");
+  assert.equal(danName(8, "ln").name, "LN 8");
+});
+
+test("credit follows Mania Tracker's anchors", () => {
+  const near = (a: number | null, b: number) => assert.ok(a != null && Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  near(creditOffset(0.96, "rc", false), 0);
+  near(creditOffset(1, "rc", false), 1.5);
+  near(creditOffset(1, "rc", true), 0.75);
+  near(creditOffset(0.95, "rc", false), -0.5075);
+  near(creditOffset(0.92, "rc", false), -1.25);
+  assert.equal(creditOffset(0.909, "rc", false), null);
+  near(creditOffset(0.99, "ln", false), 0.3);
+});
+
+test("accuracy from counts and from a replay", () => {
+  assert.equal(accuracyFromJudges([100, 0, 0, 0, 0, 0]).stable, 1);
+  assert.equal(accuracyFromJudges([0, 0, 0, 0, 0, 10]).stable, 0);
+  const a = accuracyFromReplay("48 0.010 0\n96 -0.050 1\n144 1.000 2\nH 144 2\nM 10 1\n192 0.110 3")!;
+  assert.equal(a.notes, 4);
+  assert.ok(Math.abs(a.stable - (300 + 200 + 0 + 50) / 1200) < 1e-9);
+});
+
+test("reads Etterna.xml, both kinds of quotes and entities", () => {
+  const p = readEtternaXml(xml(`<Chart Key='${key(1)}' Pack="Valedumps '4'" Song='A &amp; B' Steps='Hard'>\n<ScoresAt BestGrade='Tier07' Rate='1.150'>\n<Score Key='Sab'>\n<Grade>Tier07</Grade><SSRNormPercent>0.95</SSRNormPercent><EtternaValid>1</EtternaValid><DateTime>2026-12-25 20:00:00</DateTime><TapNoteScores><Miss>9</Miss><W1>1</W1></TapNoteScores><TNSNormalized><Miss>2</Miss><W5>0</W5><W4>1</W4><W3>5</W3><W2>93</W2><W1>825</W1></TNSNormalized></Score>\n</ScoresAt></Chart>\n`));
+  assert.equal(p.name, "Emi & co");
+  assert.equal(p.scores.length, 1);
+  assert.deepEqual(p.scores[0], { id: "Sab", chart: key(1), song: "A & B", pack: "Valedumps '4'", steps: "Hard", rate: 115, when: "2026-12-25 20:00:00", wife: 0.95, judges: [825, 93, 5, 1, 0, 2], passed: true, valid: true });
+  assert.throws(() => readEtternaXml("<html>"), /isn't an Etterna.xml/);
+});
+
+test("what counts and what doesn't", () => {
+  const charts = new Map(Array.from({ length: 30 }, (_, i) => [key(i), chart(5 + i / 10, i % 2 ? ["tech", "speed"] : ["jack"])]));
+  charts.set(key(50), chart(18, ["jack"], { vibro: true }));
+  const scores = [...charts.keys()].map((c, i) => score({ chart: c, id: `S${i}` }));
+  scores.push(score({ chart: key(29), id: "worse", judges: [700, 200, 100, 0, 0, 0] }), score({ chart: key(3), id: "f", passed: false }), score({ chart: key(3), id: "q", judges: [500, 0, 0, 0, 0, 0] }), score({ chart: key(99), id: "u" }));
+  const r = rate(scores, (k) => charts.get(k));
+  const by = Object.fromEntries(r.plays.map((p) => [p.score.id, p.status]));
+  assert.equal(by.worse, "repeat"); assert.equal(by.f, "failed"); assert.equal(by.q, "unfinished"); assert.equal(by.u, "unknown"); assert.equal(by.S30, "vibro");
+  const skill = (id: string) => r.rice.skills.find((s) => s.id === id)!;
+  assert.equal(skill("jack").have, 15);
+  // speed only ever comes second, so it can't open
+  assert.equal(skill("speed").dan, null);
+  assert.equal(r.rice.dan, Math.round(((skill("jack").dan! + skill("tech").dan!) / 2) * 100) / 100);
+  assert.equal(r.ln.dan, null);
+  assert.equal(history(r).length, 1);
+});
+
+test("the chart table gives back what went in", () => {
+  const row = (n: number): ChartRow => ({ key: key(n * 7919), notes: n + 5, eligible: n % 2 === 0, rates: RATES.map((r, j) => [j === 3 ? null : (n % 15) + r / 100, n % 9 ? "rc" : "ln", n % 3 ? "tech,speed" : "jack", j > 24 ? 1 : 0, j === 5 ? 0.2 : 0]) });
+  const rows = Array.from({ length: 500 }, (_, i) => row(i));
+  const t = new Table(packTable(rows));
+  for (const r of rows) {
+    const c = t.get(r.key)!;
+    assert.equal(c.notes, r.notes);
+    assert.equal(c.eligible, r.eligible);
+    RATES.forEach((x, j) => {
+      const got = c.at(x)!;
+      if (r.rates[j][0] == null) assert.equal(got.dan, null); else assert.ok(Math.abs(got.dan! - r.rates[j][0]!) < 0.0051);
+      assert.equal(got.vibro, j > 24);
+      assert.equal(got.tiles.join(), r.rates[j][2]);
+    });
+  }
+  assert.equal(t.get(key(5)), undefined);
+  assert.equal(t.get(key(1)) ?? t.get("X" + "f".repeat(40)), undefined);
+});
+
+test("a shared link comes back the same, and a broken one is refused", async () => {
+  const r = rate(Array.from({ length: 9 }, (_, i) => score({ chart: key(i), id: `S${i}`, song: "日本語 <b>" })), (k) => chart(10 + parseInt(k.slice(1, 13), 16) / 10));
+  const text = await pack("Emi", r);
+  assert.match(text, /^[\w-]+$/);
+  const back = (await unpack(text))!;
+  assert.equal(back.name, "Emi");
+  assert.equal(back.result.rice.dan, r.rice.dan);
+  assert.equal(back.result.plays.length, 6);
+  assert.equal(back.result.plays[0].score.song, "日本語 <b>");
+  assert.equal(await unpack(text.slice(0, 20)), null);
+});
+
+test("finds scores in any of the folders people drop", async () => {
+  const file = (path: string) => Object.defineProperty(new File(["x"], path.split("/").pop()!), "webkitRelativePath", { value: path });
+  const has = async (...p: string[]) => { const f = await explore(fromFiles(p.map(file))); return [f.profiles.length, !!f.replays, !!f.songs]; };
+  assert.deepEqual(await has("Etterna/Save/LocalProfiles/00000000/Etterna.xml", "Etterna/Save/ReplaysV2/S1", "Etterna/Songs/p/s/a.sm"), [1, true, true]);
+  assert.deepEqual(await has("Save/LocalProfiles/00000000/Etterna.xml", "Save/LocalProfiles/00000001/Etterna.xml", "Save/ReplaysV2/S1"), [2, true, false]);
+  assert.deepEqual(await has("LocalProfiles/00000000/Etterna.xml"), [1, false, false]);
+  assert.deepEqual(await has("00000000/Etterna.xml"), [1, false, false]);
+  assert.deepEqual(await has("Songs/p/s/a.sm"), [0, false, true]);
+  const f = await explore(fromFiles(["Songs/Pack/One/a.sm", "Songs/Pack/One/a.ogg", "Songs/Pack/Two/b.ssc"].map(file)));
+  const names: string[] = [];
+  for await (const x of f.songs!.charts("Pack")) names.push(x.name);
+  assert.deepEqual(names, ["a.sm", "b.ssc"]);
+});
+
+test("rates a chart in wasm: harder when faster, and the same every time", async () => {
+  const rows = Array.from({ length: 60 }, () => ["1000", "0100", "0010", "0001", "0110", "1000", "0001", "0100", "1001", "0010", "0100", "1000", "0011", "0100", "0001", "0010"].join("\n")).join("\n,\n");
+  const sm = new TextEncoder().encode(`#TITLE:t;\n#OFFSET:0;\n#BPMS:0=170;\n#STOPS:;\n#NOTES:\ndance-single:\n:\nHard:\n10:\n0,0,0,0,0:\n${rows}\n;`);
+  const e = await engine();
+  const [c] = e.read(sm);
+  assert.equal(c.type, "dance-single");
+  assert.match(c.key, /^X[0-9a-f]{40}$/);
+  const a = e.rate(0, [100, 130])!;
+  assert.ok(a.rates[1].dan! > a.rates[0].dan! + 1, JSON.stringify(a.rates));
+  assert.deepEqual(e.rate(0, [100, 130]), a);
+});

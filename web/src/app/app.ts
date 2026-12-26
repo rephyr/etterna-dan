@@ -1,0 +1,248 @@
+import { accuracyFromReplay, type OsuAccuracy } from "../calc/accuracy.ts";
+import { history, rate, type Chart, type Day, type Result } from "../calc/player.ts";
+import { Pool } from "../calc/pool.ts";
+import { gunzip, RATES, Table, toRate, type RateRow } from "../calc/table.ts";
+import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } from "../etterna/folder.ts";
+import { readEtternaXml, type Profile } from "../etterna/xml.ts";
+import type { Actions, Mount, State } from "../ui/contract.ts";
+import { drop, keep, recall } from "./memory.ts";
+import { pack, unpack } from "./share.ts";
+
+const BASE = import.meta.env.BASE_URL;
+/** Plays whose replays are read: far more than can count, far fewer than all */
+const REPLAYS = 400;
+
+interface Extra { notes: number; eligible: boolean; rates: Map<number, RateRow> }
+interface Kept { profiles: Profile[]; at: number; exact: [string, OsuAccuracy][]; extra: [string, Extra][] }
+
+export function start(root: HTMLElement, mount: Mount) {
+  let table: Table | null = null;
+  const loading = fetch(`${BASE}calc/charts.bin`).then(async (r) => {
+    if (!r.ok) throw new Error(`charts.bin: ${r.status}`);
+    table = new Table(await gunzip(await r.blob()));
+  });
+  loading.catch(() => {}); // told to the visitor when they open a file
+
+  let profiles: Profile[] = [];
+  let at = 0;
+  let exact = new Map<string, OsuAccuracy>();
+  let extra = new Map<string, Extra>();
+  let result: Result | null = null;
+  let days: Day[] = [];
+  let progress: { done: number; total: number } | null = null;
+  let found: Found | null = null;
+  let pool: Promise<Pool> | null = null;
+  let run = 0; // a newer file or profile makes background work for the old one stop
+
+  const chart = (key: string): Chart | undefined => {
+    const known = table?.get(key);
+    if (known) return known;
+    const e = extra.get(key);
+    return e && { notes: e.notes, eligible: e.eligible, at: (r) => { const row = e.rates.get(r); return row ? toRate(row) : null; } };
+  };
+
+  const show = (state: State) => update(state);
+  const fail = (error: string) => (result ? alertLine(error) : show({ kind: "start", error }));
+  const alertLine = (error: string) => { console.warn(error); render(); };
+  const compute = () => {
+    result = rate(profiles[at].scores, chart, exact);
+    days = history(result);
+  };
+  const render = () => {
+    if (!result) return show({ kind: "start" });
+    show({ kind: "result", view: {
+      name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result, days, progress,
+      needsSongs: result.unknown.length > 0 && !found?.songs, shared: false,
+    } });
+  };
+  const remember = () => keep({ profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
+
+  async function begin() {
+    const mine = ++run;
+    progress = null;
+    compute();
+    render();
+    if (found?.replays) await readReplays(mine, found.replays);
+    if (mine === run && found?.songs) await rateSongs(mine, found.songs);
+    if (mine !== run) return;
+    // charts rated just now can bring in plays whose replays weren't read yet
+    if (found?.replays) await readReplays(mine, found.replays);
+    if (mine === run) remember();
+  }
+
+  async function readReplays(mine: number, replay: NonNullable<Found["replays"]>) {
+    const list = result!.plays.filter((p) => p.dan != null && !p.exact).sort((a, b) => b.dan! - a.dan!).slice(0, REPLAYS).map((p) => p.score);
+    let got = 0;
+    const next = async () => {
+      for (let s; mine === run && (s = list.pop()); ) {
+        const file = await replay(s.id);
+        const a = file && accuracyFromReplay(await file.text());
+        if (a && a.notes === s.judges.reduce((x, y) => x + y, 0)) { exact.set(s.id, { stable: a.stable, v2: a.v2 }); got++; }
+      }
+    };
+    await Promise.all(Array.from({ length: 8 }, next));
+    if (mine === run && got) { compute(); render(); }
+  }
+
+  async function rateSongs(mine: number, songs: NonNullable<Found["songs"]>) {
+    const packs = new Map<string, Map<string, number[]>>();
+    for (const s of result!.unknown) {
+      if (!RATES.includes(s.rate)) continue;
+      const name = s.pack.toLowerCase();
+      if (!packs.has(name)) packs.set(name, new Map());
+      const want = packs.get(name)!;
+      const rates = want.get(s.chart) ?? [];
+      if (!rates.includes(s.rate)) want.set(s.chart, [...rates, s.rate]);
+    }
+    const here = (await songs.packs()).filter((p) => packs.has(p.toLowerCase()));
+    const total = here.reduce((n, p) => n + packs.get(p.toLowerCase())!.size, 0);
+    if (!total || mine !== run) return render();
+    progress = { done: 0, total };
+    render();
+    let last = 0;
+    const tick = (force = false) => {
+      if (mine !== run || (!force && performance.now() - last < 700)) return;
+      compute();
+      render();
+      last = performance.now();
+    };
+    try {
+      const p = await (pool ??= Pool.start(BASE));
+      for (const name of here) {
+        const want = packs.get(name.toLowerCase())!;
+        const left = new Set(want.keys());
+        const count = left.size;
+        const running = new Set<Promise<void>>();
+        for await (const file of songs.charts(name)) {
+          if (!left.size || mine !== run) break;
+          const job: Promise<void> = p.run(file, want).then((charts) => {
+            for (const { row, rates } of charts) {
+              if (!left.delete(row.key)) continue;
+              extra.set(row.key, { notes: row.notes, eligible: row.eligible, rates: new Map(rates.map((r, i) => [r, row.rates[i]])) });
+              if (progress && mine === run) progress = { ...progress, done: progress.done + 1 };
+            }
+            tick();
+          }).finally(() => running.delete(job));
+          running.add(job);
+          if (running.size >= p.size * 2) await Promise.race(running);
+        }
+        await Promise.all(running);
+        if (mine !== run) return;
+        // charts no longer in that pack: nothing to wait for
+        progress = { ...progress!, total: progress!.total - left.size };
+        void count;
+      }
+    } catch (error) {
+      console.error(error);
+      pool = null;
+    }
+    if (mine !== run) return;
+    progress = null;
+    tick(true);
+  }
+
+  async function read(files: File[]) {
+    const before = result;
+    show({ kind: "reading" });
+    try {
+      await loading;
+      const list: Profile[] = [];
+      for (const f of files) {
+        const p = readEtternaXml(await f.text());
+        if (p.scores.length) list.push(p);
+      }
+      if (!list.length) throw new Error("There are no scores in that profile.");
+      list.sort((a, b) => b.scores.length - a.scores.length);
+      profiles = list;
+      at = 0;
+      exact = new Map();
+      extra = new Map();
+      if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
+      remember();
+      await begin();
+    } catch (error) {
+      result = before;
+      const text = !table ? "The chart list didn't load. Check your connection and reload the page." : (error as Error).message;
+      show({ kind: "start", error: text });
+    }
+  }
+
+  async function openFolderObject(folder: Folder) {
+    if (!result) show({ kind: "reading" });
+    const f = await explore(folder);
+    if (f.profiles.length) { found = f; return read(f.profiles.map((p) => p.file)); }
+    if (f.songs && profiles.length) { found = { ...f, replays: f.replays ?? found?.replays ?? null }; if (!result) compute(); return begin(); }
+    fail(f.songs
+      ? "That is the Songs folder. Open Etterna.xml first, or the whole Etterna folder."
+      : "There is no Etterna.xml in that folder. Open the Etterna folder itself, or its Save folder.");
+  }
+
+  const actions: Actions = {
+    openFile(file) { found = null; void read([file]); },
+    openDrop(data) {
+      // entries are only readable during the event itself
+      const entry = [...data.items].map((i) => i.webkitGetAsEntry?.()).find(Boolean);
+      const file = data.files[0];
+      if (entry?.isDirectory) void openFolderObject(fromEntry(entry as FileSystemDirectoryEntry));
+      else if (file) actions.openFile(file);
+    },
+    openFolder() {
+      const pick = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+      if (pick) {
+        pick.call(window, { id: "etterna", mode: "read" }).then((h) => openFolderObject(fromHandle(h)), () => {});
+        return;
+      }
+      const input = document.createElement("input");
+      input.type = "file";
+      input.webkitdirectory = true;
+      input.onchange = () => { if (input.files?.length) void openFolderObject(fromFiles(input.files)); };
+      input.click();
+    },
+    pickProfile(i) { if (profiles[i] && i !== at) { at = i; void begin(); } },
+    async share() {
+      const link = `${location.origin}${location.pathname}#r=${await pack(profiles[at].name, result!)}`;
+      await navigator.clipboard.writeText(link).catch(() => {});
+      return link;
+    },
+    forget() {
+      const shared = location.hash.startsWith("#r=");
+      window.history.replaceState(null, "", location.pathname + location.search);
+      if (shared) { void own(); return; }
+      run++;
+      profiles = [];
+      result = null;
+      found = null;
+      progress = null;
+      void drop();
+      show({ kind: "start" });
+    },
+  };
+
+  /** The result this browser remembers, or the start page */
+  async function own() {
+    if (result) return render();
+    const kept = await recall<Kept>();
+    if (kept?.profiles?.length && !result) {
+      try {
+        await loading;
+        ({ profiles, at } = kept);
+        exact = new Map(kept.exact);
+        extra = new Map(kept.extra);
+        compute();
+      } catch { profiles = []; result = null; }
+    }
+    render();
+  }
+
+  async function fromHash() {
+    const m = /^#r=([\w-]+)$/.exec(location.hash);
+    if (!m) return own();
+    const s = await unpack(m[1]);
+    if (!s) { show({ kind: "start", error: "That link is broken or incomplete." }); return; }
+    show({ kind: "result", view: { name: s.name, profiles: [s.name], profile: 0, result: s.result, days: [], progress: null, needsSongs: false, shared: true } });
+  }
+
+  const update = mount(root, actions);
+  addEventListener("hashchange", () => void fromHash());
+  void fromHash();
+}

@@ -1,0 +1,49 @@
+# Etterna Dan
+
+Reads your Etterna scores and gives you your osu!mania dan: overall, and for jack, tech, speed and stamina.
+
+Everything runs in the browser. There is no server, and score files are not uploaded.
+
+## How it works
+
+1. **Scores** come from `Save/LocalProfiles/<id>/Etterna.xml`. Failed, unfinished and invalid scores are left out.
+2. **Each chart gets a dan** at the rate it was played, from [Mania Tracker's dan calculator](https://github.com/aleju03/mania-tracker/tree/main/algorithms) compiled to WebAssembly. Charts are found by their Etterna chart key in a table that ships with the site (`charts.bin`, 0.7x to 2.0x). Charts that aren't in it are rated on the spot when the visitor opens their Etterna or Songs folder.
+3. **Accuracy becomes osu! accuracy** at OD 8. With the `ReplaysV2` folder it is exact. From the judgement counts alone it is an estimate, 0.11 points off (rms) on 4400 of one player's replays.
+4. **A play is worth** its chart's dan, a bit more or less by accuracy. 96% is a pass. Each skill is the mean of the 20 best charts filed under it, and the overall dan is the mean of the skills. These rules are Mania Tracker's.
+
+### Differences from Mania Tracker
+
+- 4K only.
+- Etterna doesn't record releases, so LN dans judge the heads only and are rougher.
+- Dan course clears are not credited on their own; a course counts as the chart it is.
+- The same chart uploaded twice with different notes or timing counts as two charts.
+- The rice half of rice-and-LN hybrids is not credited separately.
+
+## Checks
+
+- 320 of 320 chart and rate pairs gave the same dan and skills in wasm as Mania Tracker's native build.
+- Chart keys match Etterna's own cache on 532 of 534 sampled charts.
+- The real courses land on their level: REFORM Alpha 11.04, Beta 11.97, Gamma 12.85, Delta 13.89, Epsilon 15.26, Zeta 16.13.
+
+## Work on it
+
+```sh
+npm install
+npm run dev       # http://localhost:5173
+npm test
+npm run build     # to dist/
+npm run calc      # rebuild the calculator (Rust, wasm32-unknown-unknown)
+```
+
+Growing the chart table from an Etterna install:
+
+```sh
+node tools/rate-library.ts ~/Games/etterna 12   # hours of CPU for a big library; carries on where it stopped
+node tools/pack-table.ts
+```
+
+`calc/vendor` is Mania Tracker's Rust code with these changes: MinaCalc is called through the page instead of wasmtime, the rate floor runs without threads, a chart's facts are kept between rates, and wasm uses musl's `pow`.
+
+## Licences
+
+MIT. The calculator is by [aleju03](https://github.com/aleju03/mania-tracker) (MIT), with estimators by [LeoBlack](https://github.com/LeoBlackMT/osumania_map_analyser) (MIT). MinaCalc is from [Etterna](https://github.com/etternagame/etterna). Their licences are in `calc/vendor`.

@@ -58,6 +58,6 @@ export function explain(p: Play): string {
     case "vibro": return "This chart can be vibrated at this rate, so it doesn't count.";
     case "rate": return "Only rates from 0.7x to 2.0x are rated.";
     case "unrated": return "The calculator gives this chart no dan.";
-    case "unknown": return "This chart isn't in the site's list yet. Add your Songs folder to rate it.";
+    case "unknown": return "The site doesn't know this chart. If you have it, add your Songs folder to rate it.";
   }
 }
