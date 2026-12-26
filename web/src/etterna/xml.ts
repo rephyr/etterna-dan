@@ -40,7 +40,7 @@ export function readEtternaXml(xml: string): Profile {
   const tags = /<Chart ([^>]*[^/])>|<ScoresAt ([^>]*)>|<Score Key=(?:'|")(\w+)(?:'|")>([\s\S]*?)<\/Score>/g;
   tags.lastIndex = start;
   for (let m; (m = tags.exec(xml)); ) {
-    if (m[1]) chart = { chart: attribute(m[1], "Key"), song: attribute(m[1], "Song"), pack: attribute(m[1], "Pack"), steps: attribute(m[1], "Steps") };
+    if (m[1]) chart = { chart: attribute(m[1], "Key"), song: attribute(m[1], "Song") || "Unnamed chart", pack: attribute(m[1], "Pack"), steps: attribute(m[1], "Steps") };
     else if (m[2]) rate = Math.round(Number(attribute(m[2], "Rate")) * 100);
     else if (chart && m[4]) {
       const body = m[4];

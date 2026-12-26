@@ -8,7 +8,7 @@ export interface RateResult {
   r: number; dan: number | null; side?: "rc" | "ln"; conf?: number; tiles: string[];
   vibro: boolean; vibroShare: number; msd?: Record<string, number>; error?: string;
 }
-export interface ChartResult { eligible: boolean; length: number; rates: RateResult[] }
+export interface ChartResult { eligible: boolean; notes: number; length: number; rates: RateResult[] }
 
 type Fn = (...args: number[]) => number;
 
@@ -141,6 +141,12 @@ export class Engine {
   rate(index: number, rates: number[]): ChartResult | null {
     const list = new Uint8Array(new Int32Array(rates).buffer);
     return this.guard(() => JSON.parse(this.text(this.e.rate_chart(index, this.give(list), rates.length))));
+  }
+
+  /** Rates the text of a .osu file */
+  rateOsu(file: Uint8Array, rates: number[]): ChartResult {
+    const list = new Uint8Array(new Int32Array(rates).buffer);
+    return this.guard(() => JSON.parse(this.text(this.e.rate_osu(this.give(file), file.length, this.give(list), rates.length))));
   }
 
   /** A panic leaves the instance broken, so the next call gets a new one */

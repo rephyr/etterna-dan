@@ -149,13 +149,28 @@ pub unsafe extern "C" fn rate_chart(index: usize, rates: *mut u8, count: usize) 
         let f = f.borrow();
         f.charts.get(index).map(|c| to_osu(&f, c))
     });
-    let Some(osu) = osu else { return give("null".into()) };
-    let chart = Chart::new(&osu);
+    give(osu.map_or_else(|| "null".into(), |osu| rates_json(&osu, &rates)))
+}
+
+/// Rates the text of a .osu file, like `rate_chart`.
+///
+/// # Safety
+/// `ptr` and `rates` must come from `alloc`, as in `read_file` and `rate_chart`; both are freed here.
+#[no_mangle]
+pub unsafe extern "C" fn rate_osu(ptr: *mut u8, len: usize, rates: *mut u8, count: usize) -> usize {
+    let osu = Vec::from_raw_parts(ptr, len, len.max(1));
+    let bytes = Vec::from_raw_parts(rates, count * 4, (count * 4).max(1));
+    let rates: Vec<f64> = bytes.chunks_exact(4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64 / 100.0).collect();
+    give(rates_json(&String::from_utf8_lossy(&osu), &rates))
+}
+
+fn rates_json(osu: &str, rates: &[f64]) -> String {
+    let chart = Chart::new(osu);
     let eligible = chart.map().notes.len() > 20 && inspect_chart_dan_eligibility(chart.map()).eligible;
     let vibro: Vec<RateVibroCheck> = rates.iter().map(|&r| check_rate_vibro(chart.map(), r, false, false)).collect();
     let wanted: Vec<(f64, bool)> = rates.iter().zip(&vibro).map(|(&r, v)| (r, v.adjustment.is_some())).collect();
     let list: Vec<String> = chart.estimates(&wanted).into_iter().zip(rates.iter().zip(&vibro)).map(|(e, (&r, v))| rate_json(r, v, e)).collect();
-    give(format!("{{\"eligible\":{eligible},\"length\":{:.1},\"rates\":[{}]}}", chart.map().total_length / 1000.0, list.join(",")))
+    format!("{{\"eligible\":{eligible},\"notes\":{},\"length\":{:.1},\"rates\":[{}]}}", chart.map().notes.len(), chart.map().total_length / 1000.0, list.join(","))
 }
 
 #[cfg(test)]
