@@ -1,0 +1,14 @@
+[package]
+name = "sm-dan"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Reads StepMania/Etterna charts and rates them with Mania Tracker's dan calculator"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+dan-calc = { path = "../vendor/dan-calc/crates/dan-calc" }
+dan-core = { path = "../vendor/prism/crates/dan-core" }
