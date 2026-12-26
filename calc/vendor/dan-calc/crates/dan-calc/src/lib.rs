@@ -143,14 +143,15 @@ impl<'a> Chart<'a> {
         &self.map
     }
 
-    fn classify(&self, rate: f64, ctx: &ChartContext) -> Result<(chart_pipeline::classifier::ChartClassification, Option<chart_pipeline::msd::MsdResult>), Unported> {
-        let options = MsdOptions { key_count: Some(self.map.key_count), rate: Some(rate), include_ln_skill: true, ..Default::default() };
+    fn classify(&self, rate: f64, adjust_vibro: bool, ctx: &ChartContext) -> Result<(chart_pipeline::classifier::ChartClassification, Option<chart_pipeline::msd::MsdResult>), Unported> {
+        let options = MsdOptions { key_count: Some(self.map.key_count), rate: Some(rate), adjust_vibro, include_ln_skill: true, ..Default::default() };
         let msd = compute_msd(self.osu_text, &options, &self.map, Some(&self.parsed));
         let input = ClassifyInput {
             rate: if rate != 1.0 { Some(rate) } else { None },
             star_rating: self.star_rating,
             total_length: if self.map.total_length > 0.0 { Some(self.map.total_length / 1000.0) } else { None },
             version: self.map.version.clone(),
+            adjust_vibro,
             file_speed: Some(1.0),
             ..Default::default()
         };
@@ -158,13 +159,14 @@ impl<'a> Chart<'a> {
         Ok((c, msd))
     }
 
-    pub fn estimates(&self, rates: &[f64]) -> Vec<Result<Estimate, Error>> {
+    /// `adjust_vibro` at a rate leaves its vibro sections out, as `Options::vibro_adjusted` does.
+    pub fn estimates(&self, rates: &[(f64, bool)]) -> Vec<Result<Estimate, Error>> {
         let ctx = ChartContext::new(self.osu_text, &self.map, &self.parsed);
-        rates.iter().map(|&rate| self.estimate_at(rate, &ctx).map_err(|Unported(m)| Error(m))).collect()
+        rates.iter().map(|&(rate, adjust)| self.estimate_at(rate, adjust, &ctx).map_err(|Unported(m)| Error(m))).collect()
     }
 
-    fn estimate_at(&self, rate: f64, ctx: &ChartContext) -> Result<Estimate, Unported> {
-        let (c, msd) = self.classify(rate, ctx)?;
+    fn estimate_at(&self, rate: f64, adjust_vibro: bool, ctx: &ChartContext) -> Result<Estimate, Unported> {
+        let (c, msd) = self.classify(rate, adjust_vibro, ctx)?;
         let rate_values = msd.as_ref().map(|m| tiles::Values::from_pairs(&m.values));
         let tile_chart = match c.primary.as_ref().map(|p| p.kind) {
             _ if !c.supported => tiles::TileChart::None,
@@ -182,7 +184,7 @@ impl<'a> Chart<'a> {
             Some(_) => {
                 // The chart's facts are read at 1.0x, as the site stores them.
                 if self.base.get().is_none() {
-                    let (base, base_msd) = self.classify(1.0, ctx)?;
+                    let (base, base_msd) = self.classify(1.0, false, ctx)?;
                     let kc = self.map.key_count as f64;
                     let lean = lean_classification(
                         base,

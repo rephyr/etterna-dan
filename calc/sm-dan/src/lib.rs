@@ -5,7 +5,7 @@ pub mod sha1;
 pub mod sm;
 
 use dan_calc::{Chart, Error, Estimate, Family};
-use dan_core::rate_vibro::check_rate_vibro;
+use dan_core::rate_vibro::{check_rate_vibro, RateVibroCheck};
 use dan_core::dan_eligibility::inspect_chart_dan_eligibility;
 use sm::{Note, SmChart, SmFile};
 use std::fmt::Write;
@@ -68,12 +68,11 @@ fn quote(s: &str) -> String {
 }
 
 /// `{"r":rate,"side":"rc","dan":9.41,"tiles":["tech"],"vibro":false,...}`; `dan` is null when the chart has none.
-fn rate_json(chart: &Chart, rate: f64, estimate: Result<Estimate, Error>) -> String {
+fn rate_json(rate: f64, v: &RateVibroCheck, estimate: Result<Estimate, Error>) -> String {
     let e = match estimate {
         Ok(e) => e,
         Err(e) => return format!("{{\"r\":{rate},\"dan\":null,\"error\":{}}}", quote(&e.0)),
     };
-    let v = check_rate_vibro(chart.map(), rate, false, false);
     let mut o = format!("{{\"r\":{rate}");
     match &e.primary {
         Some(d) => {
@@ -83,7 +82,7 @@ fn rate_json(chart: &Chart, rate: f64, estimate: Result<Estimate, Error>) -> Str
         None => o.push_str(",\"dan\":null"),
     }
     let _ = write!(o, ",\"tiles\":[{}]", e.tiles.iter().map(|t| quote(t)).collect::<Vec<_>>().join(","));
-    let _ = write!(o, ",\"vibro\":{},\"vibroShare\":{}", v.vibro || v.unrateable || v.jumptrill, v.adjustment.map_or(0.0, |a| a.judgement_share));
+    let _ = write!(o, ",\"vibro\":{},\"vibroShare\":{}", v.vibro || v.unrateable || v.jumptrill, v.adjustment.as_ref().map_or(0.0, |a| a.judgement_share));
     if let Some(m) = &e.msd {
         let _ = write!(o, ",\"msd\":{{{}}}", m.iter().filter(|(_, v)| v.is_finite()).map(|(k, v)| format!("{}:{v:.3}", quote(k))).collect::<Vec<_>>().join(","));
     }
@@ -153,7 +152,9 @@ pub unsafe extern "C" fn rate_chart(index: usize, rates: *mut u8, count: usize) 
     let Some(osu) = osu else { return give("null".into()) };
     let chart = Chart::new(&osu);
     let eligible = chart.map().notes.len() > 20 && inspect_chart_dan_eligibility(chart.map()).eligible;
-    let list: Vec<String> = rates.iter().zip(chart.estimates(&rates)).map(|(&r, e)| rate_json(&chart, r, e)).collect();
+    let vibro: Vec<RateVibroCheck> = rates.iter().map(|&r| check_rate_vibro(chart.map(), r, false, false)).collect();
+    let wanted: Vec<(f64, bool)> = rates.iter().zip(&vibro).map(|(&r, v)| (r, v.adjustment.is_some())).collect();
+    let list: Vec<String> = chart.estimates(&wanted).into_iter().zip(rates.iter().zip(&vibro)).map(|(e, (&r, v))| rate_json(r, v, e)).collect();
     give(format!("{{\"eligible\":{eligible},\"length\":{:.1},\"rates\":[{}]}}", chart.map().total_length / 1000.0, list.join(",")))
 }
 

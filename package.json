@@ -1,1 +1,19 @@
-{ "name": "etterna-dan", "private": true, "type": "module" }
+{
+  "name": "etterna-dan",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "calc": "tools/build-calc.sh",
+    "test": "node --no-warnings --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@fontsource-variable/maple-mono": "^6.0.0",
+    "@fontsource/coiny": "^6.0.0"
+  }
+}

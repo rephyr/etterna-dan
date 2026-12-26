@@ -60,6 +60,8 @@ pub fn cbrt(x: f64) -> f64 {
     fdlibm::cbrt(x)
 }
 
+pub mod fast_pow;
+
 extern "C" {
     #[link_name = "pow"]
     fn libm_pow(x: f64, y: f64) -> f64;
@@ -80,6 +82,10 @@ pub fn pow(x: f64, y: f64) -> f64 {
             return f64::INFINITY;
         }
         return (x + 0.0).sqrt();
+    }
+    #[cfg(target_arch = "wasm32")]
+    if let Some(v) = fast_pow::pow(x, y) {
+        return v;
     }
     let f: unsafe extern "C" fn(f64, f64) -> f64 = std::hint::black_box(libm_pow);
     unsafe { f(x, y) }
