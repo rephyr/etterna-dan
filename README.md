@@ -2,11 +2,12 @@
 
 Reads your Etterna scores and gives you your osu!mania dan: overall, and for jack, tech, speed and stamina.
 
-Everything runs in the browser. There is no server, and score files are not uploaded.
+Everything runs in the browser. There is no server, and score files are not uploaded. Scores can also come from an EtternaOnline name.
 
 ## How it works
 
 1. **Scores** come from `Save/LocalProfiles/<id>/Etterna.xml`. Failed, unfinished and invalid scores are left out.
+   With an EtternaOnline name, the player's best 750 scores overall and best 500 by chordjack are fetched from its public API instead.
 2. **Each chart gets a dan** at the rate it was played, from [Mania Tracker's dan calculator](https://github.com/aleju03/mania-tracker/tree/main/algorithms) compiled to WebAssembly. Charts are found by their Etterna chart key in a table that ships with the site (`charts.bin`, 0.7x to 2.0x). Charts that aren't in it are rated on the spot when the visitor opens their Etterna or Songs folder.
 3. **Accuracy becomes osu! accuracy** at OD 8. With the `ReplaysV2` folder it is exact. From the judgement counts alone it is an estimate, 0.11 points off (rms) on 4400 of one player's replays.
 4. **A play is worth** its chart's dan, a bit more or less by accuracy. 96% is a pass. Each skill is the mean of the 20 best charts filed under it, and the overall dan is the mean of the skills. These rules are Mania Tracker's.

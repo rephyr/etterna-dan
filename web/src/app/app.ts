@@ -3,6 +3,7 @@ import { history, rate, type Chart, type Day, type Result } from "../calc/player
 import { Pool } from "../calc/pool.ts";
 import { gunzip, RATES, Table, toRate, type RateRow } from "../calc/table.ts";
 import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } from "../etterna/folder.ts";
+import { readOnline } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import type { Actions, Mount, State } from "../ui/contract.ts";
 import { drop, keep, recall } from "./memory.ts";
@@ -13,7 +14,7 @@ const BASE = import.meta.env.BASE_URL;
 const REPLAYS = 400;
 
 interface Extra { notes: number; eligible: boolean; rates: Map<number, RateRow> }
-interface Kept { profiles: Profile[]; at: number; exact: [string, OsuAccuracy][]; extra: [string, Extra][] }
+interface Kept { /** EtternaOnline name and when it was fetched */ online?: { name: string; at: number }; profiles: Profile[]; at: number; exact: [string, OsuAccuracy][]; extra: [string, Extra][] }
 
 export function start(root: HTMLElement, mount: Mount) {
   let table: Table | null = null;
@@ -32,6 +33,8 @@ export function start(root: HTMLElement, mount: Mount) {
   let progress: { done: number; total: number } | null = null;
   let found: Found | null = null;
   let pool: Promise<Pool> | null = null;
+  let online: Kept["online"];
+  let opening = 0; // only the newest thing opened may show
   let problem: string | undefined;
   let run = 0; // a newer file or profile makes background work for the old one stop
 
@@ -56,7 +59,7 @@ export function start(root: HTMLElement, mount: Mount) {
       needsSongs: result.unknown.length > 0 && !found?.songs, shared: false, error: problem,
     } });
   };
-  const remember = () => keep({ profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
+  const remember = () => keep({ online, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
 
   async function begin() {
     problem = undefined;
@@ -141,19 +144,28 @@ export function start(root: HTMLElement, mount: Mount) {
     tick(true);
   }
 
-  async function read(files: File[]) {
-    const before = result;
-    show({ kind: "reading" });
-    try {
-      await loading;
+  function read(files: File[]) {
+    return take(async () => {
       const list: Profile[] = [];
       for (const f of files) {
         const p = readEtternaXml(await f.text());
         if (p.scores.length) list.push(p);
       }
       if (!list.length) throw new Error("There are no scores in that profile.");
-      list.sort((a, b) => b.scores.length - a.scores.length);
+      return list.sort((a, b) => b.scores.length - a.scores.length);
+    });
+  }
+
+  async function take(get: () => Promise<Profile[]>, name?: string) {
+    const mine = ++opening;
+    const before = result;
+    show({ kind: "reading", online: name });
+    try {
+      await loading;
+      const list = await get();
+      if (mine !== opening) return;
       profiles = list;
+      online = name ? { name: list[0].name, at: Date.now() } : undefined;
       at = 0;
       exact = new Map();
       extra = new Map();
@@ -161,6 +173,7 @@ export function start(root: HTMLElement, mount: Mount) {
       remember();
       await begin();
     } catch (error) {
+      if (mine !== opening) return;
       result = before;
       const text = !table ? "The chart list didn't load. Check your connection and reload the page." : (error as Error).message;
       fail(text);
@@ -178,6 +191,7 @@ export function start(root: HTMLElement, mount: Mount) {
   }
 
   const actions: Actions = {
+    openName(name) { found = null; void take(async () => [await readOnline(name)], name.trim()); },
     openFile(file) { found = null; void read([file]); },
     openDrop(data) {
       // entries are only readable during the event itself
@@ -209,6 +223,8 @@ export function start(root: HTMLElement, mount: Mount) {
       window.history.replaceState(null, "", location.pathname + location.search);
       if (shared) { void own(); return; }
       run++;
+      opening++;
+      online = undefined;
       profiles = [];
       result = null;
       found = null;
@@ -225,13 +241,24 @@ export function start(root: HTMLElement, mount: Mount) {
     if (kept?.profiles?.length && !result) {
       try {
         await loading;
-        ({ profiles, at } = kept);
+        ({ profiles, at, online } = kept);
         exact = new Map(kept.exact);
         extra = new Map(kept.extra);
         compute();
       } catch { profiles = []; result = null; }
     }
     render();
+    if (result && online && Date.now() - online.at > 3600e3) void refresh(online.name);
+  }
+
+  /** Newer scores for a remembered EtternaOnline result; the old one stays if this fails */
+  async function refresh(name: string) {
+    const mine = opening;
+    const p = await readOnline(name).catch(() => null);
+    if (!p || mine !== opening || location.hash) return;
+    profiles = [p];
+    online = { name: p.name, at: Date.now() };
+    await begin();
   }
 
   async function fromHash() {

@@ -7,6 +7,7 @@ import { packTable, RATES, Table, type ChartRow } from "../web/src/calc/table.ts
 import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
+import { readOnline } from "../web/src/etterna/online.ts";
 import { engine } from "../tools/node-engine.ts";
 
 const key = (n: number) => `X${n.toString(16).padStart(12, "0")}${"0".repeat(28)}`;
@@ -121,4 +122,25 @@ test("rates a chart in wasm: harder when faster, and the same every time", async
   const a = e.rate(0, [100, 130])!;
   assert.ok(a.rates[1].dan! > a.rates[0].dan! + 1, JSON.stringify(a.rates));
   assert.deepEqual(e.rate(0, [100, 130]), a);
+});
+
+test("EtternaOnline: any capitals, one row per score, 4K only, clear errors", async (t) => {
+  const row = (n: number, o = {}) => ({ key: `S${n}`, rate: 1.15, datetime: "2026-01-01 10:00:00", wife: 95.5, valid: true, grade: "A", marvelous: 9, perfect: 8, great: 7, good: 6, bad: 5, miss: 4, song: { name: "s", packs: [{ name: "p" }] }, chart: { key: key(n), difficulty: "Hard", keys: 4 }, user: { username: "Emi" }, ...o });
+  let status = 200;
+  t.mock.method(globalThis, "fetch", async (u: string) => {
+    if (status !== 200) return new Response("{}", { status });
+    if (u.includes("leaderboards")) return Response.json({ data: [{ username: "Yumemii" }, { username: "Emi" }] });
+    if (!u.includes("/users/Emi/")) return new Response("{}", { status: 404 });
+    const p = Number(/page=(\d+)/.exec(u)![1]);
+    return Response.json({ data: [row(p), row(50), row(60, { chart: { key: key(60), keys: 6 } }), row(70, { grade: "F" })], meta: { last_page: 9 } });
+  });
+  const p = await readOnline(" emi ");
+  assert.equal(p.name, "Emi");
+  assert.deepEqual(p.scores.map((s) => s.id).sort(), ["S1", "S2", "S3", "S50", "S70"]);
+  assert.deepEqual(p.scores[0], { id: "S1", chart: key(1), song: "s", pack: "p", steps: "Hard", rate: 115, when: "2026-01-01 10:00:00", wife: 0.955, judges: [9, 8, 7, 6, 5, 4], passed: true, valid: true });
+  assert.equal(p.scores.find((s) => s.id === "S70")!.passed, false);
+  assert.equal((await readOnline("https://etternaonline.com/users/Emi/scores")).name, "Emi");
+  await assert.rejects(readOnline("em"), /no player called em\. Close names: Yumemii, Emi/);
+  status = 429;
+  await assert.rejects(readOnline("Emi"), /too many requests/);
 });

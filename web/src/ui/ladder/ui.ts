@@ -18,15 +18,20 @@ export const mount: Mount = (root, actions) => {
   file.addEventListener("change", () => { const f = file.files?.[0]; file.value = ""; if (f) actions.openFile(f); });
   const error = h("p", { class: "error", role: "alert" });
   const startTitle = h("h1", { tabindex: -1 }, "Your Etterna scores as an osu!mania dan");
+  const name = h("input", { type: "text", name: "username", required: true, maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "EtternaOnline name", autocomplete: "username", autocapitalize: "off", spellcheck: "false" });
+  const byName = h("form", { class: "by-name" }, name, h("button", { class: "btn main" }, "Get my dan"));
+  byName.addEventListener("submit", (e) => { e.preventDefault(); if (name.value.trim()) actions.openName(name.value); });
   const start = h("div", { class: "copy" },
     startTitle, error,
-    h("p", {}, "Drop your Etterna folder or Etterna.xml anywhere on this page."),
+    byName,
+    h("p", {}, "Or use your own files, which also have the scores you never uploaded. Drop your Etterna folder or Etterna.xml anywhere on this page."),
     h("div", { class: "buttons" },
-      h("button", { type: "button", class: "btn main", onclick: () => file.click() }, "Choose Etterna.xml"),
+      h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Choose Etterna.xml"),
       h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose the Etterna folder"), file),
     h("p", {}, "The file is inside your Etterna folder: ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")),
-    h("p", {}, "Nothing is uploaded. Your scores are read in this browser."));
-  const reading = h("div", { class: "copy", role: "status" }, h("h1", { tabindex: -1 }, "Reading your scores"));
+    h("p", {}, "Your files are not uploaded. They are read in this browser."));
+  const readingTitle = h("h1", { tabindex: -1 });
+  const reading = h("div", { class: "copy", role: "status" }, readingTitle);
 
   // result
   const site = h("p", { class: "site" }, "Etterna Dan");
@@ -69,6 +74,7 @@ export const mount: Mount = (root, actions) => {
     h("dl", {},
       point("Charts", "Every chart is rated at the rate you played, with Mania Tracker's open source dan calculator."),
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means the play had no replay, so its osu! accuracy is an estimate."),
+      point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores. With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact."),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
@@ -174,6 +180,7 @@ export const mount: Mount = (root, actions) => {
     } else {
       view = null;
       noDan.hidden = hint.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from EtternaOnline` : "Reading your scores");
       setText(error, state.kind === "start" ? state.error ?? "" : "");
       error.hidden = !error.textContent;
       rice.empty();

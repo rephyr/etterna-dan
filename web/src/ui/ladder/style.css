@@ -35,7 +35,7 @@ body { margin: 0; }
 .ladder-ui .btn:disabled { color: #8f7c9a; border-color: var(--line); background: none; cursor: default; }
 .ladder-ui .btn.main { background: var(--pink); border-color: var(--pink); color: var(--ink); font-weight: 650; }
 .ladder-ui .btn.main:hover { background: #ffc2df; border-color: #ffc2df; }
-.ladder-ui :is(select, input[type=search]) {
+.ladder-ui :is(select, input[type=search], input[type=text]) {
   min-height: 44px; border-radius: 12px; border: 1px solid var(--edge); background-color: var(--raise); padding: 8px 14px; caret-color: var(--pink);
 }
 .ladder-ui input::placeholder { color: var(--soft); opacity: 1; }
@@ -252,3 +252,6 @@ body { margin: 0; }
 /* the chart is drawn to its box, so the box must never grow to the chart */
 .ladder-ui .side > *, .ladder-ui .lower > * { min-width: 0; }
 .ladder-ui .days .chart { overflow: hidden; contain: inline-size; }
+.ladder-ui .by-name { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 12px; }
+.ladder-ui .by-name input { flex: 0 1 340px; min-width: 0; }
+@media (max-width: 560px) { .ladder-ui .by-name input { flex: 1 1 100%; font-size: 16px; } }

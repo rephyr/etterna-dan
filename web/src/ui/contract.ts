@@ -22,10 +22,12 @@ export interface View {
 
 export type State =
   | { kind: "start"; error?: string }
-  | { kind: "reading" }
+  | { kind: "reading"; /** Player being fetched from EtternaOnline */ online?: string }
   | { kind: "result"; view: View };
 
 export interface Actions {
+  /** Fetches a player's scores from EtternaOnline */
+  openName(name: string): void;
   /** An Etterna.xml from an <input type=file> */
   openFile(file: File): void;
   /** Pass the drop event's dataTransfer straight on: Etterna.xml, or the Etterna, Save or Songs folder */
