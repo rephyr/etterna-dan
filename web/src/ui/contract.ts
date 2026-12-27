@@ -58,25 +58,29 @@ export interface Entry {
   both?: { dan: number | null; skills: (number | null)[] };
 }
 
-/** Connecting an osu! account to a player on the leaderboard */
+/** A player's own row on the leaderboard. Logging in is with osu!, or with a code in the EtternaOnline bio. */
 export interface Connect {
-  /** The osu! name this browser is logged in as */
-  account(): string | null;
+  /** The names this browser is logged in as */
+  account(): { osu: string | null; etterna: string | null };
   /** Leaves the page for osu!'s login, which comes back to it */
   login(): void;
   logout(): void;
   /** What to put in the EtternaOnline bio */
   code(name: string): Promise<{ name: string; code: string }>;
-  /** Looks for the code in the bio and connects the two */
-  check(name: string): Promise<Entry>;
+  /** Looks for the code in the bio, and logs in */
+  check(name: string): Promise<void>;
+  /** Adds or updates the player's row; "both" makes it one row for both games */
+  join(games: Shown): Promise<Entry>;
+  /** Takes the two games apart */
   undo(): Promise<void>;
+  leave(): Promise<void>;
 }
 
 export interface Actions {
   /** Whether scores can come from files on the visitor's computer; off for now, scores are only fetched by name */
   files: boolean;
   /** The leaderboard; missing when the site is built without one */
-  board?: { list(): Promise<Entry[]>; join(name: string, game: "etterna" | "osu"): Promise<Entry>; /** Whether osu! names can join */ osu: boolean; connect?: Connect };
+  board?: { list(): Promise<Entry[]>; /** Works out a row that is already there again */ renew(name: string, game: "etterna" | "osu"): Promise<Entry>; /** Whether osu! players can be on it */ osu: boolean; connect?: Connect };
   /** Fetches a player's scores from EtternaOnline */
   openName(name: string): void;
   /** Fetches a player's best 200 plays from osu!; missing when the site is built without its server */

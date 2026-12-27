@@ -64,13 +64,14 @@ export class Board extends DurableObject<Env> {
   }
 
   /** Puts an osu! player on the board, or on the way there: the dan follows when their charts are rated */
-  async joinOsu(name: string, visitor: string): Promise<Answer> {
+  private async joinOsu(who: { id: number; name: string }, visitor: string): Promise<Answer> {
     const sql = this.ctx.storage.sql;
-    const kept = sql.exec("SELECT entry FROM osu_players WHERE name = ? AND at > ?", name, Date.now() - FRESH).toArray()[0];
+    const kept = sql.exec("SELECT entry FROM osu_players WHERE id = ? AND at > ?", who.id, Date.now() - FRESH).toArray()[0];
     if (kept) return { status: 200, body: JSON.parse(kept.entry as string) };
-    const found = await this.osu(name, visitor);
+    const found = await this.osu(who.name, visitor);
     if (found.status !== 200) return found;
     const player = found.body as OsuPlayer;
+    if (player.id !== who.id) return { status: 422, body: { error: "Your osu! name has changed. Log out and log in again." } };
     if (sql.exec("SELECT 1 FROM removed WHERE name = ?", `osu:${player.id}`).toArray().length) return { status: 422, body: { error: `${player.name} was removed from the leaderboard.` } };
     // someone who connected both accounts has one row
     const link = sql.exec("SELECT etterna FROM links WHERE osu_id = ?", player.id).toArray()[0];
@@ -250,10 +251,7 @@ export class Board extends DurableObject<Env> {
   private async whoIs(pass: unknown): Promise<{ id: number; name: string } | null> {
     const [body, mark, rest] = typeof pass === "string" && pass.length < 1000 ? pass.split(".") : [];
     if (!body || !mark || rest !== undefined) return null;
-    const good = await this.sign(`pass:${body}`);
-    let off = good.length ^ mark.length;
-    for (let i = 0; i < good.length; i++) off |= good.charCodeAt(i) ^ mark.charCodeAt(i);
-    if (off) return null;
+    if (!same(await this.sign(`pass:${body}`), mark)) return null;
     const { id, name, until } = JSON.parse(decodeURIComponent(atob(body)));
     return until > Date.now() ? { id, name } : null;
   }
@@ -271,37 +269,79 @@ export class Board extends DurableObject<Env> {
     return `${body}.${await this.sign(`pass:${body}`)}`;
   }
 
-  /** step "code": what to put in the bio. "check": look for it there and connect. "undo": disconnect. */
-  async pair(step: string, pass: unknown, name: string, visitor: string): Promise<Answer> {
-    const me = await this.whoIs(pass);
-    if (!me) return { status: 401, body: { error: "Log in with osu! again." } };
-    const sql = this.ctx.storage.sql;
-    if (step === "undo") {
-      const link = sql.exec("SELECT etterna FROM links WHERE osu_id = ?", me.id).toArray()[0];
-      sql.exec("DELETE FROM links WHERE osu_id = ?", me.id);
-      if (link) this.forgetOsu(link.etterna as string);
-      return { status: 200, body: { ok: true } };
-    }
+  /** The same for an EtternaOnline account, proven with a code in its bio */
+  private async whoIsEtterna(pass: unknown): Promise<string | null> {
+    const [body, mark, rest] = typeof pass === "string" && pass.length < 1000 ? pass.split(".") : [];
+    if (!body || !mark || rest !== undefined || !same(await this.sign(`etterna:${body}`), mark)) return null;
+    const { name, until } = JSON.parse(decodeURIComponent(atob(body)));
+    return until > Date.now() ? name : null;
+  }
+
+  /**
+   * step "code": what to put in the EtternaOnline bio. "check": look for it there, and give a pass.
+   * The code is made from a secret only this browser has, so seeing it in someone's bio is no use.
+   */
+  async bio(step: string, name: string, secret: string, visitor: string): Promise<Answer> {
     if (this.tooMany(visitor)) return { status: 429, body: { error: "That's a lot of tries. Try again in ten minutes." } };
     try {
       const player = await readBio(name);
-      const code = `dan-${(await this.sign(`bio:${me.id}:${player.name}`)).slice(0, 10)}`;
+      const code = `dan-${(await this.sign(`bio:${secret}:${player.name}`)).slice(0, 10)}`;
       if (step === "code") return { status: 200, body: { name: player.name, code } };
       if (!player.bio.includes(code)) return { status: 422, body: { error: `The code isn't in ${player.name}'s bio yet. Save the bio and try again.` } };
-      return await this.tie(player.name, me, visitor);
+      const body = btoa(encodeURIComponent(JSON.stringify({ name: player.name, until: Date.now() + 30 * 86400_000 })));
+      return { status: 200, body: { name: player.name, pass: `${body}.${await this.sign(`etterna:${body}`)}` } };
     } catch (error) { return { status: 422, body: { error: (error as Error).message } }; }
+  }
+
+  /** What a logged in player does with their own row. "join": add or update it, one row for both when both are proven. "undo": take the games apart. "leave": off the board. */
+  async own(step: string, osuPass: unknown, etternaPass: unknown, visitor: string): Promise<Answer> {
+    const osu = await this.whoIs(osuPass), etterna = await this.whoIsEtterna(etternaPass);
+    if (!osu && !etterna) return { status: 401, body: { error: "Log in again." } };
+    const sql = this.ctx.storage.sql;
+    const link = (osu && sql.exec("SELECT etterna, osu_id FROM links WHERE osu_id = ?", osu.id).toArray()[0]) || (etterna && sql.exec("SELECT etterna, osu_id FROM links WHERE etterna = ?", etterna).toArray()[0]);
+    if (step === "join") {
+      if (osu && etterna) return link && link.osu_id === osu.id && String(link.etterna).toLowerCase() === etterna.toLowerCase() ? this.join(etterna, visitor) : this.tie(etterna, osu, visitor);
+      if (etterna) return this.join(etterna, visitor);
+      return link ? this.join(link.etterna as string, visitor) : this.joinOsu(osu!, visitor);
+    }
+    if (link) {
+      sql.exec("DELETE FROM links WHERE osu_id = ?", link.osu_id);
+      if (step === "leave") sql.exec("DELETE FROM players WHERE name = ?", link.etterna);
+      else this.forgetOsu(link.etterna as string);
+    }
+    if (step === "leave") {
+      if (osu) sql.exec("DELETE FROM osu_players WHERE id = ?", osu.id);
+      if (etterna) sql.exec("DELETE FROM players WHERE name = ?", etterna);
+    }
+    return { status: 200, body: { ok: true } };
+  }
+
+  /** Anyone may have a row that is already there worked out again, but only its player can add one */
+  async renew(name: string, game: "etterna" | "osu", visitor: string): Promise<Answer> {
+    const sql = this.ctx.storage.sql;
+    if (game === "etterna" && sql.exec("SELECT 1 FROM players WHERE name = ?", name).toArray().length) return this.join(name, visitor);
+    if (game === "osu") {
+      const row = sql.exec("SELECT id, name FROM osu_players WHERE name = ? UNION ALL SELECT osu_id, osu_name FROM links WHERE osu_name = ? COLLATE NOCASE", name, name).toArray()[0];
+      if (row) return this.joinOsu({ id: row.id as number, name: row.name as string }, visitor);
+    }
+    return { status: 403, body: { error: "Players add themselves to the leaderboard by logging in. Reload the page if you don't see how." } };
   }
 
   /** Makes the two accounts one row. One Etterna account and one osu! account at most: the newest wins. */
   private async tie(etterna: string, osu: { id: number; name: string }, visitor: string): Promise<Answer> {
     const sql = this.ctx.storage.sql;
+    // the Etterna row first: when that fails, nothing has changed
+    const row = await this.join(etterna, visitor);
+    if (row.status !== 200) return row;
     const old = sql.exec("SELECT etterna FROM links WHERE osu_id = ? AND etterna != ?", osu.id, etterna).toArray()[0];
     sql.exec("DELETE FROM links WHERE osu_id = ? OR etterna = ?", osu.id, etterna);
     if (old) this.forgetOsu(old.etterna as string);
     sql.exec("INSERT INTO links (etterna, osu_id, osu_name, tries) VALUES (?, ?, ?, 0)", etterna, osu.id, osu.name);
     sql.exec("DELETE FROM osu_players WHERE id = ?", osu.id); // one row for both
-    sql.exec("UPDATE players SET at = 0 WHERE name = ?", etterna); // so that adding works it out again
-    return this.join(etterna, visitor);
+    const entry: Entry = { ...(row.body as Entry), both: undefined, osu: { name: osu.name, dan: null, waiting: true } };
+    this.save(entry);
+    await this.ctx.storage.setAlarm(Date.now() + 1000);
+    return { status: 200, body: entry };
   }
 
   /** The owner's way to connect two rows that are already on the board, or to take them apart again */
@@ -341,6 +381,13 @@ export class Board extends DurableObject<Env> {
   }
 }
 
+/** Compares without telling by time how much was right */
+function same(a: string, b: string): boolean {
+  let off = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) off |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return !off;
+}
+
 /**
  * /osu/login?to=<page on one of our sites> sends the visitor to osu!, which sends them back here with a code.
  * The cookie makes sure the login that comes back is the one this browser started.
@@ -377,14 +424,21 @@ export default {
     const send = (status: number, body: unknown, more = {}) => Response.json(body, { status, headers: { ...headers, ...more } });
     const visitor = request.headers.get("cf-connecting-ip") ?? "";
     if (pathname === "/osu/login") return login(request, env);
-    if (/^\/connect\/(code|check|undo)$/.test(pathname) && request.method === "POST") {
+    if (/^\/connect\/(code|check|join|undo|leave)$/.test(pathname) && request.method === "POST") {
       if (!allowed) return send(403, { error: "This is for the Etterna Dan site." });
       const text = await request.text();
-      let ask: { pass?: unknown; name?: unknown } | null = null;
-      try { ask = text.length < 2000 ? JSON.parse(text) : null; } catch { /* answered below */ }
-      const name = typeof ask?.name === "string" ? ask.name.trim() : "";
-      if (!ask || name.length > 80 || (!name && pathname !== "/connect/undo")) return send(400, { error: "Type an EtternaOnline name." });
-      const { status, body } = await env.BOARD.get(env.BOARD.idFromName("board")).pair(pathname.slice(9), ask.pass, name, visitor);
+      let ask: { osu?: unknown; etterna?: unknown; name?: unknown; secret?: unknown } | null = null;
+      try { ask = text.length < 3000 ? JSON.parse(text) : null; } catch { /* answered below */ }
+      if (!ask) return send(400, { error: "Reload the page and try again." });
+      const step = pathname.slice(9), stub = env.BOARD.get(env.BOARD.idFromName("board"));
+      if (step === "code" || step === "check") {
+        const name = typeof ask.name === "string" ? ask.name.trim() : "";
+        if (!name || name.length > 80) return send(400, { error: "Type an EtternaOnline name." });
+        if (typeof ask.secret !== "string" || !/^[0-9a-f]{32}$/.test(ask.secret)) return send(400, { error: "Reload the page and try again." });
+        const { status, body } = await stub.bio(step, name, ask.secret, visitor);
+        return send(status, body);
+      }
+      const { status, body } = await stub.own(step, ask.osu, ask.etterna, visitor);
       return send(status, body);
     }
     if (pathname.startsWith("/osu")) {
@@ -417,7 +471,7 @@ export default {
       let name: unknown, game: unknown;
       try { if (text.length < 1000) ({ name, game } = JSON.parse(text)); } catch { /* answered below */ }
       if (typeof name !== "string" || !name.trim() || name.length > 80) return send(400, { error: `Type an ${game === "osu" ? "osu!" : "EtternaOnline"} name.` });
-      const { status, body } = game === "osu" ? await board.joinOsu(name.trim(), visitor) : await board.join(name.trim(), visitor);
+      const { status, body } = await board.renew(name.trim(), game === "osu" ? "osu" : "etterna", visitor);
       return send(status, body);
     }
     // the owner's way to take someone off, for good:

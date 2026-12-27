@@ -43,41 +43,13 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
 
   const pick = h("select", { "aria-label": "Country" });
   pick.addEventListener("change", () => { country = pick.value; chosen = true; saved.set(country); shown = PAGE; draw(); });
-  const name = h("input", { type: "text", required: true, maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "EtternaOnline name to add", autocapitalize: "off", spellcheck: "false" });
-  const add = h("button", { class: "btn" }, "Add me");
-  let game: Game = "etterna";
-  const games2 = (["etterna", "osu"] as Game[]).map((g) => h("button", { type: "button", onclick: () => play(g) }, g === "osu" ? "osu!" : "EtternaOnline"));
-  const form = h("form", { class: "join" }, h("div", { class: "views", role: "group", "aria-label": "Which game's name", hidden: !api.osu }, ...games2), name, add);
-  function play(to: Game) {
-    game = to;
-    games2.forEach((b, i) => b.setAttribute("aria-pressed", String((i === 1) === (game === "osu"))));
-    name.placeholder = game === "osu" ? "osu! name" : "EtternaOnline name";
-    name.setAttribute("aria-label", `${name.placeholder} to add`);
-  }
-  play(game);
   const isMine = (p: Entry) => !!mine && (keyOf(p) === mine || (mine.startsWith("osu:") && p.osu?.name === mine.slice(4)));
   const said = h("p", { class: "said", role: "status" });
   const body = h("div", { class: "rows", role: "table", "aria-labelledby": "board-h" });
   const more = h("button", { type: "button", class: "btn", onclick: () => { shown += PAGE * 2; draw(); } }, "Show more");
   const el = h("section", { class: "board", id: "board", "aria-labelledby": "board-h" },
     h("h2", { id: "board-h" }, "Leaderboard"),
-    h("div", { class: "tools" }, filter, pick), form, said, api.connect && connectBox(api.connect), body, more);
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (add.disabled || !name.value.trim()) return;
-    add.disabled = true;
-    said.classList.remove("bad");
-    setText(said, "Getting the scores and working out the dan. This takes up to half a minute.");
-    try {
-      const entry = await api.join(name.value, game);
-      joined(entry);
-    } catch (error) {
-      said.classList.add("bad");
-      setText(said, (error as Error).message);
-    }
-    add.disabled = false;
-  });
+    h("div", { class: "tools" }, filter, pick), api.connect && connectBox(api.connect), said, body, more);
 
   /** The list with this row in it; connecting both accounts leaves no separate osu! row */
   const withRow = (entry: Entry) => [...(all ?? []).filter((p) => keyOf(p) !== keyOf(entry) && !(p.only && p.name === entry.osu?.name)), entry].sort((a, b) => worth(b) - worth(a));
@@ -111,14 +83,15 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
     }, 10_000);
   }
 
-  /** Log in with osu!, prove the EtternaOnline account with a code in its bio, done */
+  /** A player's own row: log in with osu!, or with a code in the EtternaOnline bio, then add, connect or remove */
   function connectBox(c: NonNullable<typeof api.connect>) {
     const box = h("div", { class: "connect" });
     const told = h("p", { role: "status" });
-    let code: { name: string; code: string } | null = null;
+    let proving = false, code: { name: string; code: string } | null = null;
     const button = (text: string, go: () => unknown, main = false) => {
       const b = h("button", { type: "button", class: main ? "btn main" : "btn" }, text);
       b.addEventListener("click", async () => {
+        if (b.disabled) return;
         b.disabled = true;
         told.classList.remove("bad");
         setText(told, "");
@@ -127,33 +100,69 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
       });
       return b;
     };
-    const logout = () => button("Log out of osu!", () => { c.logout(); code = null; paint(); });
+    const reload = async () => { all = (await api.list()).sort((a, b) => worth(b) - worth(a)); draw(); paint(); };
+    const join = async (games: Shown) => {
+      setText(told, "Getting the scores and working out the dan. This takes up to half a minute.");
+      const entry = await c.join(games);
+      setText(told, "");
+      joined(entry);
+      paint();
+    };
+    const logout = () => button("Log out", () => { c.logout(); proving = false; code = null; paint(); });
+    const leave = () => {
+      let sure = false;
+      const b = button("Take me off", async () => {
+        if (!sure) { sure = true; setText(b, "Press again to take your row off"); return; }
+        await c.leave();
+        setText(said, "");
+        await reload();
+      });
+      return b;
+    };
+    const prove = (text: string) => button(text, () => { proving = true; paint(); box.querySelector("input")?.focus(); });
+
     function paint() {
-      const osu = c.account();
-      const linked = osu && all?.find((p) => !p.only && p.osu?.name === osu);
-      if (!osu) box.replaceChildren(h("p", {}, "Play both games? Connect your osu! account and your row counts both."), button("Log in with osu!", () => c.login()));
-      else if (linked) box.replaceChildren(h("p", {}, `${linked.name} is connected to ${osu} on osu!.`), button("Disconnect", async () => {
-        await c.undo();
-        all = (await api.list()).sort((a, b) => worth(b) - worth(a));
-        draw();
-      }), logout());
-      else if (!code) {
-        const etterna = h("input", { type: "text", maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "Your EtternaOnline name", autocapitalize: "off", spellcheck: "false" });
-        etterna.value = mine && !mine.startsWith("osu:") ? mine : "";
-        const get = button("Get a code", async () => { if (!etterna.value.trim()) return; code = await c.code(etterna.value); paint(); });
-        etterna.addEventListener("keydown", (e) => { if (e.key === "Enter") get.click(); });
-        box.replaceChildren(h("p", {}, `Logged in to osu! as ${osu}. Which EtternaOnline account is yours?`), etterna, get, logout());
-      } else {
-        const { name, code: text } = code;
-        const copy = button("Copy the code", async () => { await navigator.clipboard.writeText(text); setText(copy, "Copied"); });
-        box.replaceChildren(
-          h("p", {}, "Put ", h("strong", {}, text), " in the bio of ", h("a", { href: `https://etternaonline.com/users/${encodeURIComponent(name)}`, target: "_blank", rel: "noreferrer" }, `${name} on EtternaOnline`), " and save it. Then press Check. You can take it out again afterwards."),
-          copy, button("Check", async () => { const entry = await c.check(name); code = null; joined(entry); }, true),
-          button("Use another name", () => { code = null; paint(); }));
+      const { osu, etterna } = c.account();
+      const row = all?.find((p) => (osu && p.osu?.name === osu) || (etterna && !p.only && p.name === etterna));
+      if (proving) proof();
+      else if (!osu && !etterna) box.replaceChildren(h("p", {}, "Log in to add yourself. Each player has one row, for one game or both."), button("Log in with osu!", () => c.login(), true), prove("Log in with EtternaOnline"));
+      else {
+        const who = osu && etterna ? `${etterna} on EtternaOnline and ${osu} on osu!` : osu ? `${osu} on osu!` : `${etterna} on EtternaOnline`;
+        const both = row?.osu && !row.only;
+        const parts: Node[] = [h("p", {}, both ? `Your row is ${row.name}, with ${row.osu!.name} on osu!.` : `Logged in as ${who}.`)];
+        if (both) parts.push(button("Update", () => join(osu && etterna ? "both" : osu ? "osu" : "etterna")), button("Disconnect the games", async () => { await c.undo(); await reload(); }));
+        else if (osu && etterna) parts.push(button(row ? "Connect the games" : "Add me", () => join("both"), true));
+        else parts.push(button(row ? "Update" : "Add me", () => join(osu ? "osu" : "etterna"), !row), osu ? prove("Connect EtternaOnline") : button("Connect osu!", () => c.login()));
+        if (row) parts.push(leave());
+        box.replaceChildren(...parts, logout());
       }
       box.append(told);
     }
-    repaint = paint;
+
+    /** The code that shows an EtternaOnline account is the visitor's */
+    function proof() {
+      const back = button("Back", () => { proving = false; code = null; paint(); });
+      if (!code) {
+        const name = h("input", { type: "text", maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "Your EtternaOnline name", autocapitalize: "off", spellcheck: "false" });
+        name.value = mine && !mine.startsWith("osu:") ? mine : "";
+        const get = button("Get a code", async () => { if (!name.value.trim()) return; code = await c.code(name.value); paint(); }, true);
+        name.addEventListener("keydown", (e) => { if (e.key === "Enter") get.click(); });
+        box.replaceChildren(h("p", {}, "You show that the account is yours by putting a short code in its bio."), name, get, back);
+        return;
+      }
+      const { name, code: text } = code;
+      const copy = button("Copy the code", async () => { await navigator.clipboard.writeText(text); setText(copy, "Copied"); });
+      box.replaceChildren(
+        h("p", {}, "Put ", h("strong", {}, text), " in the bio of ", h("a", { href: `https://etternaonline.com/users/${encodeURIComponent(name)}`, target: "_blank", rel: "noreferrer" }, `${name} on EtternaOnline`), " and save it. Then press Check. You can take it out again afterwards."),
+        copy, button("Check", async () => {
+          await c.check(name);
+          proving = false;
+          code = null;
+          paint();
+          await join(c.account().osu ? "both" : "etterna");
+        }, true), back);
+    }
+    repaint = () => { if (!proving) paint(); };
     paint();
     return box;
   }
@@ -189,8 +198,9 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
     if (!all) return;
     const listed = all.filter((p) => standing(p, show));
     // redrawn only when the connection changed, so typing in it isn't lost
-    const osu = api.connect?.account();
-    const now = `${osu}/${all.find((p) => osu && !p.only && p.osu?.name === osu)?.name}`;
+    const me = api.connect?.account();
+    const own = me && all.find((p) => (me.osu && p.osu?.name === me.osu) || (me.etterna && !p.only && p.name === me.etterna));
+    const now = JSON.stringify([me, own && keyOf(own), own?.osu?.name]);
     if (now !== account) { account = now; repaint(); }
     const per = new Map<string, number>();
     for (const p of listed) per.set(p.country ?? NONE, (per.get(p.country ?? NONE) ?? 0) + 1);
@@ -222,9 +232,9 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
     if (!all || !mine || renewed === mine) return;
     renewed = mine;
     const me = all.find(isMine), who = mine.replace(/^osu:/, "");
-    if (!me) { if (!said.textContent) setText(said, `${who} isn't on the leaderboard yet. Press Add me.`); return; }
+    if (!me) { if (!said.textContent) setText(said, `${who} isn't on the leaderboard. Players add themselves by logging in.`); return; }
     if (Date.now() - me.at < OLD || me.osu?.waiting) return;
-    const entry = await api.join(who, mine.startsWith("osu:") ? "osu" : "etterna").catch(() => null);
+    const entry = await api.renew(who, mine.startsWith("osu:") ? "osu" : "etterna").catch(() => null);
     if (!entry || !all) return;
     all = withRow(entry);
     draw();
@@ -238,8 +248,6 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
       const to = n && (from === "osu" ? `osu:${n}` : n);
       if (!n || !to || to === mine) return;
       mine = to;
-      name.value = n;
-      if (api.osu) play(from);
       said.classList.remove("bad");
       setText(said, "");
       settle();

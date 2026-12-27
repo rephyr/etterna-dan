@@ -1,6 +1,6 @@
 import type { Profile } from "../etterna/xml.ts";
 import { toProfile, type OsuPlayer, type OsuRating } from "../osu/scores.ts";
-import type { Actions, Connect, Entry } from "../ui/contract.ts";
+import type { Actions, Connect, Entry, Shown } from "../ui/contract.ts";
 
 /** Address of the Worker (board/) that keeps the leaderboard and asks osu! for scores, set when building */
 const URL_ = (import.meta.env.VITE_BOARD as string | undefined)?.replace(/\/$/, "");
@@ -13,8 +13,22 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-const PASS = "osu-login";
-const pass = { get: () => { try { return localStorage.getItem(PASS); } catch { return null; } }, set: (v: string | null) => { try { v ? localStorage.setItem(PASS, v) : localStorage.removeItem(PASS); } catch { /* private window */ } } };
+const PASS = "osu-login", BIO = "etterna-login", SECRET = "bio-secret";
+const kept = (key: string) => ({ get: () => { try { return localStorage.getItem(key); } catch { return null; } }, set: (v: string | null) => { try { v ? localStorage.setItem(key, v) : localStorage.removeItem(key); } catch { /* private window */ } } });
+const pass = kept(PASS), bioPass = kept(BIO), bioSecret = kept(SECRET);
+/** The name in a pass; the server checks that the pass is real */
+function nameIn(p: string | null): string | null {
+  try {
+    const { name, until } = JSON.parse(decodeURIComponent(atob(p!.split(".")[0])));
+    return until > Date.now() ? String(name) : null;
+  } catch { return null; }
+}
+let secretNow = "";
+function secret(): string {
+  secretNow ||= bioSecret.get() ?? "";
+  if (!/^[0-9a-f]{32}$/.test(secretNow)) bioSecret.set((secretNow = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("")));
+  return secretNow;
+}
 const post = <T>(path: string, body: object) => ask<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 /** Takes the login osu! came back with out of the address. True when there was one. */
@@ -26,25 +40,23 @@ export function takeLogin(): boolean {
   return true;
 }
 
+const passes = (games: Shown = "both") => ({ osu: games === "etterna" ? undefined : pass.get(), etterna: games === "osu" ? undefined : bioPass.get() });
 const connect: Connect = {
-  account() {
-    try {
-      const { name, until } = JSON.parse(decodeURIComponent(atob(pass.get()!.split(".")[0])));
-      return until > Date.now() ? String(name) : null;
-    } catch { return null; }
-  },
+  account: () => ({ osu: nameIn(pass.get()), etterna: nameIn(bioPass.get()) }),
   login() { location.href = `${URL_}/osu/login?to=${encodeURIComponent(location.origin + location.pathname)}`; },
-  logout: () => pass.set(null),
-  code: (name) => post("/connect/code", { pass: pass.get(), name }),
-  check: (name) => post("/connect/check", { pass: pass.get(), name }),
-  undo: () => post("/connect/undo", { pass: pass.get() }),
+  logout() { pass.set(null); bioPass.set(null); },
+  code: (name) => post("/connect/code", { name, secret: secret() }),
+  async check(name) { bioPass.set((await post<{ pass: string }>("/connect/check", { name, secret: secret() })).pass); },
+  join: (games) => post("/connect/join", passes(games)),
+  undo: () => post("/connect/undo", passes()),
+  leave: () => post("/connect/leave", passes()),
 };
 
 export const board: Actions["board"] = URL_ ? {
   connect: import.meta.env.VITE_OSU ? connect : undefined,
   list: () => ask<Entry[]>("/players", { cache: "no-cache" }),
   osu: !!import.meta.env.VITE_OSU,
-  join: (name, game) => post<Entry>("/players", { name, game }),
+  renew: (name, game) => post<Entry>("/players", { name, game }),
 } : undefined;
 
 /** VITE_OSU says the Worker has its osu! key */
