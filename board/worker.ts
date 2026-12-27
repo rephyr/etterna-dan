@@ -1,12 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 // @ts-ignore: wrangler gives .bin files as an ArrayBuffer
 import charts from "../web/public/calc/charts.bin";
-import { allMeasured, toMeasure } from "../web/src/calc/clean.ts";
 import { gunzip, Table } from "../web/src/calc/table.ts";
 import { compact, type OsuPlayer } from "../web/src/osu/scores.ts";
 import { compact as compactQuaver, type QuaverPlayer } from "../web/src/quaver/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
-import { readBio, readSpread } from "../web/src/etterna/online.ts";
+import { readBio } from "../web/src/etterna/online.ts";
 import { chartFile, Rater } from "./rater.ts";
 import { osuEntry, verify, verifyBoth } from "./verify.ts";
 
@@ -16,16 +15,14 @@ export interface Env { BOARD: DurableObjectNamespace<Board>; RATER: DurableObjec
 type Answer = { status: number; body: unknown };
 
 const MINUTE = 60_000;
-/** EtternaOnline allows 60 requests a minute and a player takes up to 11; replays take 16 */
-const PER_MINUTE = 4, WAITING = 6, PER_VISITOR = 20, FRESH = 5 * MINUTE;
+/** EtternaOnline allows 60 requests a minute and a player takes up to 10 */
+const PER_MINUTE = 5, WAITING = 6, PER_VISITOR = 20, FRESH = 5 * MINUTE;
 /** osu! asks apps to stay under 60 requests a minute; a player takes 3 */
 const OSU_PER_MINUTE = 15;
 /** A player takes 5 of Quaver's 100 requests a minute; its charts take most of the others */
 const QUAVER_PER_MINUTE = 7, QUAVER_PAGES = 4;
 /** Looks at a player whose charts are being rated before what is there is taken: hours, for a long queue */
 const LOOKS = 1000;
-/** Replays measured at a time, how often, and how often one is tried */
-const REPLAYS = 4, REPLAYS_EVERY = 15_000, REPLAY_TRIES = 3;
 
 export class Board extends DurableObject<Env> {
   private table: Promise<Table> | null = null;
@@ -46,32 +43,11 @@ export class Board extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS links (etterna TEXT PRIMARY KEY COLLATE NOCASE, osu_id INTEGER NOT NULL UNIQUE, osu_name TEXT NOT NULL, tries INTEGER)");
     // players who joined with an osu! name alone; tries as above
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS osu_players (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, at INTEGER NOT NULL, entry TEXT NOT NULL, tries INTEGER)");
-    // spreads of the tightest runs, from their replays; ms is NULL until measured, place is where it stands in its player's list
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS replays (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, ms REAL, tries INTEGER NOT NULL DEFAULT 0, place INTEGER NOT NULL DEFAULT 0)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS removed (name TEXT PRIMARY KEY COLLATE NOCASE)");
   }
 
   list(): Entry[] {
-    const sql = this.ctx.storage.sql;
-    const spreads = new Map(sql.exec("SELECT id, ms FROM replays WHERE ms IS NOT NULL").toArray().map((r) => [r.id as number, r.ms as number]));
-    return sql.exec("SELECT entry FROM players UNION ALL SELECT entry FROM osu_players").toArray().map((r) => {
-      const entry = JSON.parse(r.entry as string) as Entry;
-      return entry.acc ? { ...entry, acc: allMeasured(entry.acc, spreads) } : entry;
-    });
-  }
-
-  private replaysAt = 0;
-  /** Measures a few of the replays that are waiting. A replay never changes, so each is asked for once. */
-  private async measure() {
-    const sql = this.ctx.storage.sql;
-    if (Date.now() < this.replaysAt + REPLAYS_EVERY) return;
-    const some = sql.exec("SELECT id, name FROM replays WHERE ms IS NULL AND tries < ? ORDER BY tries, place LIMIT ?", REPLAY_TRIES, REPLAYS).toArray() as { id: number; name: string }[];
-    if (!some.length) return;
-    this.replaysAt = Date.now();
-    for (const { id, name } of some) {
-      const ms = await readSpread(name, id).catch((e) => { console.error(String(e)); return null; });
-      sql.exec("UPDATE replays SET ms = ?, tries = tries + 1 WHERE id = ?", ms, id);
-    }
+    return this.ctx.storage.sql.exec("SELECT entry FROM players UNION ALL SELECT entry FROM osu_players").toArray().map((r) => JSON.parse(r.entry as string));
   }
 
   async join(name: string, visitor: string): Promise<Answer> {
@@ -246,14 +222,11 @@ export class Board extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now() + 1000);
     }
     this.save(entry);
-    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + 1000);
     return entry;
   }
 
   private save(entry: Entry) {
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO players (name, at, entry) VALUES (?, ?, ?)", entry.name, entry.at, JSON.stringify(entry));
-    // everyone's tightest runs of all charts are measured before the ones of a skill
-    (entry.acc ? toMeasure(entry.acc) : []).forEach((id, i) => this.ctx.storage.sql.exec("INSERT OR IGNORE INTO replays (id, name, place) VALUES (?, ?, ?)", id, entry.name, i));
   }
 
   /** Finishes players whose osu! charts were still being rated: one connected player and one osu! player each time */
@@ -267,8 +240,7 @@ export class Board extends DurableObject<Env> {
         if (missing && link.tries < LOOKS) sql.exec("UPDATE links SET tries = tries + 1 WHERE etterna = ?", link.etterna);
         else {
           const table = await (this.table ??= gunzip(new Blob([charts])).then((b) => new Table(b)));
-          const row = sql.exec("SELECT entry FROM players WHERE name = ? AND at > ?", link.etterna, Date.now() - 10 * MINUTE).toArray()[0];
-          const entry = await verifyBoth(link.etterna, osu, known, table, row && (JSON.parse(row.entry as string) as Entry).acc);
+          const entry = await verifyBoth(link.etterna, osu, known, table);
           // it may have been disconnected or taken off the board while this ran
           if (sql.exec("SELECT 1 FROM links WHERE etterna = ? AND osu_id = ?", link.etterna, link.osu_id).toArray().length) {
             this.save(entry);
@@ -302,11 +274,8 @@ export class Board extends DurableObject<Env> {
         else sql.exec("UPDATE osu_players SET tries = tries + ? WHERE id = ?", LOOKS / 5, one.id);
       }
     }
-    await this.measure();
     const left = Number(sql.exec("SELECT (SELECT COUNT(*) FROM links WHERE tries IS NOT NULL) + (SELECT COUNT(*) FROM osu_players WHERE tries IS NOT NULL) AS n").one().n);
-    const unmeasured = sql.exec("SELECT 1 FROM replays WHERE ms IS NULL AND tries < ? LIMIT 1", REPLAY_TRIES).toArray().length;
     if (left) await this.ctx.storage.setAlarm(Date.now() + Math.max(1000, 10_000 / left));
-    else if (unmeasured) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, this.replaysAt + REPLAYS_EVERY));
   }
 
   // Accounts. Logging in with osu! gives the browser a signed note saying which osu! account it is.
@@ -377,12 +346,12 @@ export class Board extends DurableObject<Env> {
     }
     if (link) {
       sql.exec("DELETE FROM links WHERE osu_id = ?", link.osu_id);
-      if (step === "leave") { sql.exec("DELETE FROM players WHERE name = ?", link.etterna); sql.exec("DELETE FROM replays WHERE name = ?", link.etterna); }
+      if (step === "leave") sql.exec("DELETE FROM players WHERE name = ?", link.etterna);
       else this.forgetOsu(link.etterna as string);
     }
     if (step === "leave") {
       if (osu) sql.exec("DELETE FROM osu_players WHERE id = ?", osu.id);
-      if (etterna) { sql.exec("DELETE FROM players WHERE name = ?", etterna); sql.exec("DELETE FROM replays WHERE name = ?", etterna); }
+      if (etterna) sql.exec("DELETE FROM players WHERE name = ?", etterna);
     }
     return { status: 200, body: { ok: true } };
   }
@@ -446,7 +415,6 @@ export class Board extends DurableObject<Env> {
   }
 
   remove(name: string) {
-    this.ctx.storage.sql.exec("DELETE FROM replays WHERE name = ?", name);
     this.ctx.storage.sql.exec("DELETE FROM players WHERE name = ?", name);
     this.ctx.storage.sql.exec("DELETE FROM links WHERE etterna = ?", name);
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO removed (name) VALUES (?)", name);

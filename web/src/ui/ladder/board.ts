@@ -26,47 +26,21 @@ const saved = { get: () => { try { return localStorage.getItem("country"); } cat
 
 export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry) => void) {
   let show: Shown = "both";
-  /** The accuracy leaderboards; null ranks by dan */
-  type Clean = "all" | "tight" | "aaa" | "grades";
-  const CLEAN: Record<Clean, [name: string, about: string]> = {
-    all: ["Surgeon", "Difficulty and accuracy together: your 20 best runs of 99% or more. A tighter run is worth more on any chart, and a hard chart is worth more at any accuracy."],
-    tight: ["Metronome", "Average UR of your 20 most accurate charts, measured from the replays. Difficulty doesn't matter. Charts need 200 notes."],
-    aaa: ["Triple Threat", "Average dan of your 20 hardest charts with a AAA (99.7%)."],
-    grades: ["Collector", "Most AAAAAs, then AAAAs, then AAAs. Each chart counts once."],
-  };
-  let acc: Clean | null = null, lastAcc: Clean = "all";
-  /** Accuracy on charts of one skill; empty is all charts */
-  let skill = "";
-  const SKILLS: [string, string][] = [["", "All charts"], ["jack", "Jack"], ["tech", "Tech"], ["speed", "Speed"], ["stamina", "Stamina"]];
-  const partOf = (p: Entry) => (skill ? p.acc?.skills?.[skill] : p.acc);
-  type Part = NonNullable<ReturnType<typeof partOf>>;
-  /** What an accuracy leaderboard ranks by, more is better; null when the player isn't in it */
-  const cleanness = (c: Part | undefined, by: Clean): number | null => !c ? null
-    : by === "all" ? c.all?.dan ?? null
-    : by === "tight" ? (c.spread ? (c.spread.ms == null ? -1e3 : -c.spread.ms) : null)
-    : by === "aaa" ? c.dan
-    : c.aaa ? (c.aaaaa ?? 0) * 1e8 + c.aaaa * 1e4 + c.aaa : null;
-  const worth = (p: Entry) => (acc ? cleanness(partOf(p), acc) ?? -1e9 : standing(p, show)?.dan ?? 0);
+  /** Ranks by how hard the charts with a AAA are, instead of by dan */
+  let acc = false;
+  const worth = (p: Entry) => (acc ? p.acc?.dan : standing(p, show)?.dan) ?? 0;
   let repaint = () => {};
   let all: Entry[] | null = null, mine: string | undefined, country = saved.get() ?? ALL, chosen = saved.get() != null, shown = PAGE;
 
   const shows = (["both", "etterna", "osu"] as Shown[]).map((g) => h("button", { type: "button", "aria-pressed": String(g === show), onclick: () => rank(g) }, g === "both" ? "Both" : g === "osu" ? "osu!" : "Etterna"));
   const filter = h("div", { class: "views", role: "group", "aria-label": "Rank by", hidden: !api.osu }, ...shows);
-  const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => measure(i ? lastAcc : null) }, text));
+  const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => measure(!!i) }, text));
   const kind = h("div", { class: "views", role: "group", "aria-label": "Leaderboard of" }, ...kinds);
-  const about = h("p", { class: "about", hidden: true });
-  const cleans = (Object.keys(CLEAN) as Clean[]).map((c) => ({ c, b: h("button", { type: "button", "aria-pressed": "false", onclick: () => measure(c) }, CLEAN[c][0]) }));
-  const brackets = h("div", { class: "views", role: "group", "aria-label": "Accuracy leaderboard", hidden: true }, ...cleans.map(({ b }) => b));
-  const kindsOf = SKILLS.map(([id, text]) => ({ id, b: h("button", { type: "button", "aria-pressed": String(!id), onclick: () => { skill = id; measure(acc); } }, text) }));
-  const charts = h("div", { class: "views", role: "group", "aria-label": "Charts", hidden: true }, ...kindsOf.map(({ b }) => b));
-  function measure(to: Clean | null) {
+  const about = h("p", { class: "about", hidden: true }, "Average dan of your 20 hardest charts with a AAA (99.7%) in Etterna.");
+  function measure(to: boolean) {
     acc = to;
-    if (to) { lastAcc = to; setText(about, `${CLEAN[to][1]} Etterna only.`); }
-    kinds.forEach((b, i) => b.setAttribute("aria-pressed", String(!!i === !!acc)));
-    cleans.forEach(({ c, b }) => b.setAttribute("aria-pressed", String(c === acc)));
-    kindsOf.forEach(({ id, b }) => b.setAttribute("aria-pressed", String(id === skill)));
-    brackets.hidden = charts.hidden = !acc;
-    filter.hidden = !!acc || !api.osu; // accuracy is Etterna's only
+    kinds.forEach((b, i) => b.setAttribute("aria-pressed", String(!!i === acc)));
+    filter.hidden = acc || !api.osu; // the AAAs are Etterna's
     about.hidden = !acc;
     rank(show);
   }
@@ -87,13 +61,13 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   const more = h("button", { type: "button", class: "btn", onclick: () => { shown += PAGE * 2; draw(); } }, "Show more");
   const el = h("section", { class: "board", id: "board", "aria-labelledby": "board-h" },
     h("h1", { id: "board-h", tabindex: -1 }, "Leaderboard"),
-    h("div", { class: "tools" }, kind, brackets, charts, filter, pick), about, api.connect && connectBox(api.connect), said, body, more);
+    h("div", { class: "tools" }, kind, filter, pick), about, api.connect && connectBox(api.connect), said, body, more);
 
   /** The list with this row in it; connecting both accounts leaves no separate osu! row */
   const withRow = (entry: Entry) => [...(all ?? []).filter((p) => keyOf(p) !== keyOf(entry) && !(p.only && p.name === entry.osu?.name)), entry].sort((a, b) => worth(b) - worth(a));
 
   function joined(entry: Entry) {
-    if (acc) measure(null);
+    if (acc) measure(false);
     if (show !== "both") rank("both");
     all = withRow(entry);
     mine = keyOf(entry);
@@ -224,23 +198,14 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
       h("div", { class: "c place", role: "cell" }, String(place)),
       h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p) }, p.name), acc ? null : games(p)),
       h("div", { class: "c from", role: "cell" }, countryName(p.country)),
-      ...(acc ? cleanCells(partOf(p)!, acc, dan) : cells()));
+      ...(acc ? [dan(p.acc!.dan, "", true), ...cleanCells(p.acc!)] : cells()));
   }
 
-  const GRADES: [string, (c: Part) => number][] = [["AAA", (c) => c.aaa], ["AAAA", (c) => c.aaaa], ["AAAAA", (c) => c.aaaaa ?? 0]];
-  /** The columns after the country: what it ranks by, then what that is made of */
-  const cleanHead = (by: Clean) => (by === "all" ? ["Accuracy dan", "Best run"] : by === "tight" ? ["UR", "Standard deviation"] : by === "aaa" ? ["AAA dan", "Hardest AAA"] : [...GRADES].reverse().map(([n]) => n));
-  function cleanCells(c: Part, by: Clean, dan: (v: number | null, label: string, big?: boolean) => HTMLElement) {
-    if (by === "grades") return [...GRADES].reverse().map(([label, n], i) => h("div", { class: i ? "c many" : "c many first", role: "cell", "data-name": label }, count(n(c))));
-    if (by === "tight") {
-      const { ms, have, need } = c.spread!;
-      return [
-        h("div", { class: "c worth", role: "cell" }, ms == null ? "-" : h("b", {}, (ms * 10).toFixed(1))),
-        h("div", { class: "c hardest", role: "cell" }, h("span", {}, ms == null ? "Being measured" : `${ms.toFixed(2)} ms`), have < need && ms != null ? h("span", { class: "how-clean" }, `${have} of ${need} replays measured`) : null),
-      ];
-    }
-    const { top, dan: v } = by === "all" ? c.all! : c;
-    return [dan(v, "", true), h("div", { class: "c hardest", role: "cell" }, ...(top ? [h("span", {}, top.song), h("span", { class: "how-clean" }, `${(top.rate / 100).toFixed(2)}x, ${(Math.floor(top.wife * 1e5) / 1e3).toFixed(3)}%, ${fullName(top.dan, "rc")}`)] : ["-"]))];
+  function cleanCells({ top, aaa, aaaa }: NonNullable<Entry["acc"]>) {
+    return [
+      h("div", { class: "c hardest", role: "cell" }, ...(top ? [h("span", {}, top.song), h("span", { class: "how-clean" }, `${(top.rate / 100).toFixed(2)}x, ${(Math.floor(top.wife * 1e4) / 100).toFixed(2)}%, ${fullName(top.dan, "rc")}`)] : ["-"])),
+      ...([["AAA", aaa], ["AAAA", aaaa]] as const).map(([label, n]) => h("div", { class: "c many", role: "cell", "data-name": label }, count(n))),
+    ];
   }
 
   /** Each game's own dan, for players with both */
@@ -254,7 +219,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   let account: string | undefined;
   function draw() {
     if (!all) return;
-    const listed = all.filter((p) => (acc ? cleanness(partOf(p), acc) != null : standing(p, show)));
+    const listed = all.filter((p) => (acc ? p.acc?.dan != null : standing(p, show)));
     // redrawn only when the connection changed, so typing in it isn't lost
     const me = api.connect?.account();
     const own = me && all.find((p) => (me.osu && p.osu?.name === me.osu) || (me.etterna && !p.only && p.name === me.etterna));
@@ -269,10 +234,9 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
     pick.value = country;
     const list = country === ALL ? listed : listed.filter((p) => (p.country ?? NONE) === country);
     body.classList.toggle("one", country !== ALL);
-    body.classList.toggle("clean", !!acc);
-    body.classList.toggle("grades", acc === "grades");
+    body.classList.toggle("clean", acc);
     body.replaceChildren(...(list.length
-      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", "Country", ...(acc ? cleanHead(acc) : ["Dan", "Jack", "Tech", "Speed", "Stamina"])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
+      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", "Country", ...(acc ? ["Accuracy dan", "Hardest AAA", "AAA", "AAAA"] : ["Dan", "Jack", "Tech", "Speed", "Stamina"])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
       : [h("p", { class: "none" }, listed.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
     more.hidden = list.length <= shown;
   }

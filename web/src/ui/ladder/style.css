@@ -269,11 +269,9 @@ body { margin: 0; }
 .ladder-ui .board .row { grid-template-columns: 44px minmax(160px, 1.4fr) minmax(120px, 1fr) 210px repeat(4, minmax(112px, 1fr)); }
 .ladder-ui .board .one .row { grid-template-columns: 44px minmax(160px, 1.4fr) 210px repeat(4, minmax(112px, 1fr)); }
 .ladder-ui .board .one .from, .ladder-ui .board .one .head .c:nth-child(3) { display: none; }
-.ladder-ui .board .clean .row { grid-template-columns: 44px minmax(140px, 1fr) minmax(110px, .8fr) 210px minmax(200px, 2fr); }
-.ladder-ui .board .clean.one .row { grid-template-columns: 44px minmax(140px, 1fr) 210px minmax(200px, 2fr); }
-.ladder-ui .board .grades .row { grid-template-columns: 44px minmax(140px, 1fr) minmax(110px, .8fr) repeat(3, minmax(90px, .6fr)); }
-.ladder-ui .board .grades.one .row { grid-template-columns: 44px minmax(140px, 1fr) repeat(3, minmax(90px, .6fr)); }
-.ladder-ui .board .about { max-width: 80ch; margin: 0 0 12px; color: var(--soft); }
+.ladder-ui .board .clean .row { grid-template-columns: 44px minmax(140px, 1fr) minmax(110px, .8fr) 210px minmax(200px, 2fr) 70px 70px; }
+.ladder-ui .board .clean.one .row { grid-template-columns: 44px minmax(140px, 1fr) 210px minmax(200px, 2fr) 70px 70px; }
+.ladder-ui .board .about { margin: 0 0 12px; color: var(--soft); }
 .ladder-ui .hardest { display: grid; overflow-wrap: anywhere; }
 .ladder-ui .how-clean { color: var(--soft); font-size: 14px; }
 .ladder-ui .board .c { min-width: 0; }
@@ -287,7 +285,7 @@ body { margin: 0; }
 .ladder-ui .board > .btn { margin-top: 16px; }
 @container board (max-width: 1080px) {
   .ladder-ui .board .rows .row.head { display: none; }
-  .ladder-ui .board .row, .ladder-ui .board .one .row, .ladder-ui .board .clean .row, .ladder-ui .board .clean.one .row, .ladder-ui .board .grades .row, .ladder-ui .board .grades.one .row { display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 8px; padding: 12px 0; }
+  .ladder-ui .board .row, .ladder-ui .board .one .row, .ladder-ui .board .clean .row, .ladder-ui .board .clean.one .row { display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 8px; padding: 12px 0; }
   .ladder-ui .board .row .worth { grid-column: 3; grid-row: 1; }
   .ladder-ui .board .row .from { grid-column: 2 / -1; font-size: 14px; }
   .ladder-ui .board .row .skill-dan { display: none; }

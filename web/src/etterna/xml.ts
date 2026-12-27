@@ -1,8 +1,6 @@
 import type { Judges } from "../calc/accuracy.ts";
 
 export interface Score {
-  /** EtternaOnline's number for the score */
-  online?: number;
   id: string; chart: string; song: string; pack: string; steps: string;
   /** Percent: 110 is 1.1x */
   rate: number;

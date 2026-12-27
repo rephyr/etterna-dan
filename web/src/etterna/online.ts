@@ -6,7 +6,7 @@ const API = "https://api.etternaonline.com/api";
 const PAGE = 250;
 
 interface Row {
-  id?: number; key: string; rate: number; datetime: string; wife: number; valid: boolean; grade: string;
+  key: string; rate: number; datetime: string; wife: number; valid: boolean; grade: string;
   marvelous: number; perfect: number; great: number; good: number; bad: number; miss: number;
   song?: { name?: string; packs?: { name: string }[] };
   chart?: { key?: string; difficulty?: string; keys?: number };
@@ -17,7 +17,7 @@ export function toScore(r: Row): Score | null {
   return {
     id: r.key, chart: r.chart.key, song: r.song?.name || "Unnamed chart", pack: r.song?.packs?.[0]?.name ?? "", steps: r.chart.difficulty ?? "",
     rate: Math.round(r.rate * 100), when: r.datetime, wife: r.wife / 100,
-    judges: [r.marvelous, r.perfect, r.great, r.good, r.bad, r.miss], passed: r.grade !== "F", valid: r.valid, ...(r.id ? { online: r.id } : {}),
+    judges: [r.marvelous, r.perfect, r.great, r.good, r.bad, r.miss], passed: r.grade !== "F", valid: r.valid,
   };
 }
 
@@ -65,7 +65,7 @@ export async function readBio(typed: string): Promise<{ name: string; bio: strin
 }
 
 /** The player's most accurate scores, down to `least`. Few of them are among the hardest ones that readOnline gets. `name` as readOnline gives it. */
-export async function readClean(name: string, least: number, pages = 3): Promise<Score[]> {
+export async function readClean(name: string, least: number, pages = 2): Promise<Score[]> {
   const scores: Score[] = [];
   for (let n = 1; n <= pages; n++) {
     const p = await page(name, "wife", n);
@@ -74,15 +74,6 @@ export async function readClean(name: string, least: number, pages = 3): Promise
     if (n >= p.last || p.scores.some((s) => s.wife < least)) break;
   }
   return scores;
-}
-
-/** The spread of a score's hits in ms (their standard deviation), from its replay. Misses aren't hits. Null when there is no replay. */
-export async function readSpread(name: string, id: number): Promise<number | null> {
-  const hits = await ask<[number, number, ...unknown[]][]>(`users/${encodeURIComponent(name)}/scores/${id}/replay`);
-  const ms = Array.isArray(hits) ? hits.map((x) => Number(x[1])).filter((x) => Math.abs(x) < 180) : [];
-  if (ms.length < 50) return null;
-  const mean = ms.reduce((a, b) => a + b, 0) / ms.length;
-  return Math.sqrt(ms.reduce((a, x) => a + (x - mean) ** 2, 0) / ms.length);
 }
 
 /** The player's best few hundred scores */

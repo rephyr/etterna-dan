@@ -8,8 +8,8 @@ import { packTable, RATES, Table, type ChartRow } from "../web/src/calc/table.ts
 import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
-import { readClean, readOnline, readSpread } from "../web/src/etterna/online.ts";
-import { AAA, clean, spreadOf, worthOf } from "../web/src/calc/clean.ts";
+import { readClean, readOnline } from "../web/src/etterna/online.ts";
+import { AAA, clean } from "../web/src/calc/clean.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
@@ -236,7 +236,6 @@ test("accuracy dan: hardest charts with a AAA, each once, at the chart's own dan
   const c = clean([aaa(5), aaa(6), aaa(7), aaa(8), aaa(8, { wife: 0.9996 }), aaa(12, { wife: 0.9969 }), aaa(13, { valid: false }), aaa(99)], known);
   assert.equal(c.dan, 6.5);
   assert.deepEqual([c.aaa, c.aaaa, c.top?.song, c.top?.dan], [5, 1, "song 8", 8]);
-  assert.deepEqual([c.skills!.tech.aaa, c.skills!.tech.dan, c.skills!.jack.aaa, c.skills!.jack.dan], [4, 6.5, 0, null]); // the unknown chart has no skill
   assert.equal(clean(Array.from({ length: 25 }, (_, i) => aaa(i + 1)), known).dan, 15.5);
 });
 
@@ -247,19 +246,4 @@ test("EtternaOnline: the clean scores stop where the AAAs do", async (t) => {
   assert.deepEqual((await readClean("Emi", AAA, 5)).map((s) => s.id), ["S1", "S2", "S3"]);
   assert.equal(asked.length, 2);
   assert.match(asked[0], /sort=-wife/);
-});
-
-test("accuracy overall: a perfect easy chart is under a AAA on a hard one, and tighter is always worth more", () => {
-  assert.ok(Math.abs(spreadOf(0.997) - 12.75) < 0.1 && Math.abs(spreadOf(0.96) - 23) < 0.2);
-  assert.ok(worthOf(0.5, 1, 2000) < worthOf(13, 0.997, 2000));
-  let last = 0;
-  for (let w = 0.97; w <= 1; w += 0.0005) { const now = worthOf(10, w, 1500); assert.ok(now >= last); last = now; }
-  assert.ok(worthOf(10, 0.9996, 60) < worthOf(10, 0.9996, 3000));
-});
-
-test("tightest runs: one a chart, 200 notes, and the spread from the replay leaves misses out", async (t) => {
-  const run = (n: number, wife: number, online: number, notes = 300) => score({ id: `S${online}`, chart: key(n), wife, online, judges: [notes, 0, 0, 0, 0, 0] });
-  assert.deepEqual(clean([run(1, 0.998, 11), run(1, 0.999, 12), run(2, 0.9995, 13), run(3, 1, 14, 50)], () => undefined).tight, [13, 12]);
-  t.mock.method(globalThis, "fetch", async () => Response.json([...Array.from({ length: 100 }, (_, i) => [i, i % 2 ? 6 : -4, 0]), [101, 180, 0]]));
-  assert.equal(await readSpread("Emi", 1), 5);
 });
