@@ -178,7 +178,7 @@ test("both games together: a chart played in both counts once, other games' char
   assert.equal([by.S0, by["osu1-150"]].filter((s) => s === "repeat").length, 1);
   assert.equal(c.both.plays.filter((p) => p.status === "repeat").length, 1);
   assert.equal(c.both.rice.skills.find((s) => s.id === "tech")!.have, 10);
-  assert.ok(c.etterna! > 9 && c.osu! > 9);
+  assert.ok(c.etterna.rice.dan! > 9 && c.osu.rice.dan! > 9 && c.osu.plays.every((p) => p.score.osu));
 });
 
 test("scores.db and osu!.db: ranked and loved 4K mania only, by name, with rates, old and new versions", () => {

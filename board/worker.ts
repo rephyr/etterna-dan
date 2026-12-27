@@ -82,7 +82,7 @@ export class Board extends DurableObject<Env> {
       if (missing) {
         // keep showing the last dan until the new one is ready
         const old = sql.exec("SELECT entry FROM osu_players WHERE id = ?", player.id).toArray()[0];
-        if (old) { const before = JSON.parse(old.entry as string) as Entry; entry.dan = entry.osu!.dan = before.dan; entry.skills = before.skills; }
+        if (old) { const before = JSON.parse(old.entry as string) as Entry; entry.dan = entry.osu!.dan = before.dan; entry.skills = entry.osu!.skills = before.skills; }
         await this.ctx.storage.setAlarm(Date.now() + 1000);
       }
       this.saveOsu(player.id, entry, missing ? 0 : null);
@@ -176,7 +176,7 @@ export class Board extends DurableObject<Env> {
       const old = this.ctx.storage.sql.exec("SELECT entry FROM players WHERE name = ?", entry.name).toArray()[0];
       const before: Entry | null = old ? JSON.parse(old.entry as string) : null;
       entry.both = before?.both;
-      entry.osu = { name: link.osu_name as string, dan: before?.osu?.dan ?? null, waiting: true };
+      entry.osu = { name: link.osu_name as string, dan: before?.osu?.dan ?? null, skills: before?.osu?.skills, waiting: true };
       this.ctx.storage.sql.exec("UPDATE links SET tries = 0 WHERE etterna = ?", entry.name);
       await this.ctx.storage.setAlarm(Date.now() + 1000);
     }

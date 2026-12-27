@@ -311,3 +311,13 @@ body { margin: 0; }
 .ladder-ui .connect p:has(strong) { flex-basis: 100%; }
 @media (max-width: 640px) { .ladder-ui .join .views { flex: 1 1 100%; } }
 .ladder-ui .from-files { display: grid; gap: 16px; justify-items: start; }
+.ladder-ui .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 4px var(--gut) 12px; }
+.ladder-ui .filter .views button { display: inline-flex; flex-wrap: wrap; gap: 0 1ch; align-items: baseline; justify-content: center; align-content: center; }
+.ladder-ui .filter .worth-of { font-size: 14px; }
+.ladder-ui .board .join { margin: 0 0 12px; }
+@media (max-width: 640px) {
+  .ladder-ui .filter .views { flex-wrap: nowrap; }
+  .ladder-ui .filter .views button { flex: 1 1 0; flex-direction: column; align-items: center; min-width: 0; padding: 6px 2px; }
+  .ladder-ui .filter .worth-of { font-size: 12px; }
+  .ladder-ui .board .join input { min-width: 0; font-size: 16px; }
+}

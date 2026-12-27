@@ -1,10 +1,15 @@
 // The leaderboard: everyone who added themselves, all together or one country at a time.
-import type { Actions, Entry } from "../contract.ts";
+import type { Actions, Entry, Shown } from "../contract.ts";
 import { count, h, setText } from "./dom.ts";
 import { fullName, tint } from "./scale.ts";
 
 type Game = "etterna" | "osu";
-const worth = (p: Entry) => p.both?.dan ?? p.dan ?? 0;
+/** A player's dan and skills, from both games together or from one; null when they aren't in that list */
+function standing(p: Entry, show: Shown): { dan: number | null; skills: (number | null)[] } | null {
+  if (show === "both") return p.both ?? p;
+  if (show === "etterna") return p.only ? null : p;
+  return p.osu ? { dan: p.osu.dan, skills: p.osu.skills ?? [null, null, null, null] } : null;
+}
 /** The same name can be someone else in the other game */
 const keyOf = (p: Entry) => (p.only ? `osu:${p.name}` : p.name);
 /** A row this old is worked out again when its player looks up their dan */
@@ -20,8 +25,21 @@ export function countryName(code: string | null): string {
 const saved = { get: () => { try { return localStorage.getItem("country"); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem("country", v); } catch { /* private window */ } } };
 
 export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry) => void) {
+  let show: Shown = "both";
+  const worth = (p: Entry) => standing(p, show)?.dan ?? 0;
   let repaint = () => {};
   let all: Entry[] | null = null, mine: string | undefined, country = saved.get() ?? ALL, chosen = saved.get() != null, shown = PAGE;
+
+  const shows = (["both", "etterna", "osu"] as Shown[]).map((g) => h("button", { type: "button", "aria-pressed": g === show, onclick: () => rank(g) }, g === "both" ? "Both" : g === "osu" ? "osu!" : "Etterna"));
+  const filter = h("div", { class: "views", role: "group", "aria-label": "Rank by", hidden: !api.osu }, ...shows);
+  /** Ranks by both games or by one of them */
+  function rank(to: Shown) {
+    show = to;
+    shows.forEach((b, i) => b.setAttribute("aria-pressed", String((["both", "etterna", "osu"] as Shown[])[i] === show)));
+    shown = PAGE;
+    all?.sort((a, b) => worth(b) - worth(a));
+    draw();
+  }
 
   const pick = h("select", { "aria-label": "Country" });
   pick.addEventListener("change", () => { country = pick.value; chosen = true; saved.set(country); shown = PAGE; draw(); });
@@ -43,7 +61,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   const more = h("button", { type: "button", class: "btn", onclick: () => { shown += PAGE * 2; draw(); } }, "Show more");
   const el = h("section", { class: "board", id: "board", "aria-labelledby": "board-h" },
     h("h2", { id: "board-h" }, "Leaderboard"),
-    h("div", { class: "tools" }, pick, form), said, api.connect && connectBox(api.connect), body, more);
+    h("div", { class: "tools" }, filter, pick), form, said, api.connect && connectBox(api.connect), body, more);
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -65,6 +83,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   const withRow = (entry: Entry) => [...(all ?? []).filter((p) => keyOf(p) !== keyOf(entry) && !(p.only && p.name === entry.osu?.name)), entry].sort((a, b) => worth(b) - worth(a));
 
   function joined(entry: Entry) {
+    if (show !== "both") rank("both");
     all = withRow(entry);
     mine = keyOf(entry);
     country = entry.country ?? NONE;
@@ -140,6 +159,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   }
 
   function rowOf(p: Entry, place: number) {
+    const at = standing(p, show)!;
     const dan = (v: number | null, label: string, big = false) => {
       const cell = h("div", { class: big ? "c worth" : "c skill-dan", role: "cell", "data-name": label });
       if (v == null) { cell.append("-"); return cell; }
@@ -153,7 +173,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
       h("div", { class: "c place", role: "cell" }, String(place)),
       h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p) }, p.name), games(p)),
       h("div", { class: "c from", role: "cell" }, countryName(p.country)),
-      dan(worth(p), "", true), ...["Jack", "Tech", "Speed", "Stamina"].map((label, i) => dan((p.both?.skills ?? p.skills)[i], label)));
+      dan(at.dan, "", true), ...["Jack", "Tech", "Speed", "Stamina"].map((label, i) => dan(at.skills[i], label)));
   }
 
   /** Each game's own dan, for players with both */
@@ -167,22 +187,23 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   let account: string | undefined;
   function draw() {
     if (!all) return;
+    const listed = all.filter((p) => standing(p, show));
     // redrawn only when the connection changed, so typing in it isn't lost
     const osu = api.connect?.account();
     const now = `${osu}/${all.find((p) => osu && !p.only && p.osu?.name === osu)?.name}`;
     if (now !== account) { account = now; repaint(); }
     const per = new Map<string, number>();
-    for (const p of all) per.set(p.country ?? NONE, (per.get(p.country ?? NONE) ?? 0) + 1);
+    for (const p of listed) per.set(p.country ?? NONE, (per.get(p.country ?? NONE) ?? 0) + 1);
     if (country !== ALL && !per.has(country)) per.set(country, 0);
     const label = (c: string) => (c === NONE ? "No country" : countryName(c));
     const codes = [...per.keys()].sort((a, b) => label(a).localeCompare(label(b)));
-    pick.replaceChildren(h("option", { value: ALL }, `All countries (${count(all.length)})`), ...codes.map((c) => h("option", { value: c }, `${label(c)} (${count(per.get(c)!)})`)));
+    pick.replaceChildren(h("option", { value: ALL }, `All countries (${count(listed.length)})`), ...codes.map((c) => h("option", { value: c }, `${label(c)} (${count(per.get(c)!)})`)));
     pick.value = country;
-    const list = country === ALL ? all : all.filter((p) => (p.country ?? NONE) === country);
+    const list = country === ALL ? listed : listed.filter((p) => (p.country ?? NONE) === country);
     body.classList.toggle("one", country !== ALL);
     body.replaceChildren(...(list.length
       ? [h("div", { class: "row head", role: "row" }, ...["", "Player", "Country", "Dan", "Jack", "Tech", "Speed", "Stamina"].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
-      : [h("p", { class: "none" }, all.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
+      : [h("p", { class: "none" }, listed.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
     more.hidden = list.length <= shown;
   }
 

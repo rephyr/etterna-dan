@@ -33,10 +33,9 @@ export function sameCharts(etterna: Score[], osu: Score[], chart: (key: string) 
 
 export const exactOsu = (osu: Score[]): [string, OsuAccuracy][] => osu.map((s) => [s.id, osuAccuracy(s.judges)]);
 
-export interface Combined { both: Result; etterna: number | null; osu: number | null; osuSkills: (number | null)[] }
+export interface Combined { both: Result; etterna: Result; osu: Result }
 
 export function combine(etterna: Score[], osu: Score[], chart: (key: string) => Chart | undefined, exact: Map<string, OsuAccuracy>): Combined {
   const all = new Map([...exact, ...exactOsu(osu)]);
-  const o = rate(osu, chart, all).rice;
-  return { both: rate([...etterna, ...osu], chart, all, sameCharts(etterna, osu, chart)), etterna: rate(etterna, chart, all).rice.dan, osu: o.dan, osuSkills: o.skills.map((s) => s.dan) };
+  return { both: rate([...etterna, ...osu], chart, all, sameCharts(etterna, osu, chart)), etterna: rate(etterna, chart, all), osu: rate(osu, chart, all) };
 }

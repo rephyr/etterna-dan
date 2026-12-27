@@ -23,7 +23,7 @@ export function osuEntry(osu: OsuPlayer, known: OsuRating[], waiting: boolean): 
     const k = rated.get(key);
     return k && { notes: k[2], eligible: k[3], at: (r) => (r === k[1] ? toRate(k[4]) : null) };
   }, new Map()).both;
-  return { name: osu.name, country: osu.country, only: "osu", dan: waiting ? null : r.rice.dan, skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), scores: scores.length, unknown: r.unknown.length, at: Date.now(), osu: { name: osu.name, dan: waiting ? null : r.rice.dan, waiting } };
+  return { name: osu.name, country: osu.country, only: "osu", dan: waiting ? null : r.rice.dan, skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), scores: scores.length, unknown: r.unknown.length, at: Date.now(), osu: { name: osu.name, dan: waiting ? null : r.rice.dan, skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), waiting } };
 }
 
 /** The entry of a player whose osu! account is connected */
@@ -36,5 +36,5 @@ export async function verifyBoth(name: string, osu: OsuPlayer, known: OsuRating[
     const k = rated.get(key);
     return k ? { notes: k[2], eligible: k[3], at: (r) => (r === k[1] ? toRate(k[4]) : null) } : table.get(key);
   }, new Map());
-  return { ...entry, osu: { name: osu.name, dan: c.osu }, both: { dan: c.both.rice.dan ?? entry.dan, skills: c.both.rice.skills.map((s) => s.dan) } };
+  return { ...entry, osu: { name: osu.name, dan: c.osu.rice.dan, skills: c.osu.rice.skills.map((s) => s.dan) }, both: { dan: c.both.rice.dan ?? entry.dan, skills: c.both.rice.skills.map((s) => s.dan) } };
 }

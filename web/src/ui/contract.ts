@@ -3,6 +3,9 @@
 
 import type { Day, Play, Result } from "../calc/player.ts";
 
+/** A player with both games can look at them together or one at a time */
+export type Shown = "both" | "etterna" | "osu";
+
 export interface View {
   name: string;
   /** Names of the profiles found; more than one only when a whole Etterna folder was opened */
@@ -18,8 +21,8 @@ export interface View {
   shared: boolean;
   /** The scores are from osu! */
   osu?: boolean;
-  /** Set when osu! plays are counted together with Etterna's: the dan each game gives alone */
-  games?: { osuName: string; etterna: number | null; osu: number | null };
+  /** Set when the player has both games: which one `result` is of, and the dan of each choice */
+  games?: { osuName: string; show: Shown; dans: Record<Shown, number | null> };
   /** The EtternaOnline name the scores came from */
   online?: string;
   /** Something the visitor just opened didn't work; the result stays as it was */
@@ -50,7 +53,7 @@ export interface Entry {
   /** When it was worked out, in ms */
   at: number;
   /** The connected osu! account; `waiting` while its charts are being rated */
-  osu?: { name: string; dan: number | null; waiting?: boolean };
+  osu?: { name: string; dan: number | null; skills?: (number | null)[]; waiting?: boolean };
   /** From the plays of both games together; `dan` and `skills` above are Etterna's */
   both?: { dan: number | null; skills: (number | null)[] };
 }
@@ -81,6 +84,9 @@ export interface Actions {
   /** Adds a player's osu! plays to the Etterna result on the page; rejects with what went wrong */
   addOsu?(name: string): Promise<void>;
   removeOsu?(): void;
+  /** The other way round: adds Etterna scores to the osu! result on the page */
+  addEtterna?(name: string): Promise<void>;
+  showGame?(show: Shown): void;
   /** An Etterna.xml from an <input type=file> */
   openFile(file: File): void;
   /** osu!stable's scores.db and osu!.db, chosen together */

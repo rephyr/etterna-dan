@@ -7,7 +7,7 @@ import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } fr
 import { readOnline } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import { readOsuFiles } from "../osu/files.ts";
-import type { Actions, Mount, State } from "../ui/contract.ts";
+import type { Actions, Mount, Shown, State } from "../ui/contract.ts";
 import { board, readOsu, osuChart, takeLogin } from "./board.ts";
 import { drop, keep, recall } from "./memory.ts";
 import { pack, unpack } from "./share.ts";
@@ -43,6 +43,7 @@ export function start(root: HTMLElement, mount: Mount) {
   let online: Kept["online"];
   let added: Profile | undefined;
   let games: Combined | null = null;
+  let shown: Shown = "both";
   let choosing = false;
   let opening = 0; // only the newest thing opened may show
   let problem: string | undefined;
@@ -59,17 +60,19 @@ export function start(root: HTMLElement, mount: Mount) {
   const show = (state: State) => update(state);
   const fail = (error: string) => (result ? alertLine(error) : show({ kind: "start", error }));
   const alertLine = (error: string) => { problem = error; render(); };
+  /** What the page shows; `result` always has every play, for the work in the background */
+  const inView = () => (games ? games[shown] : result);
   const compute = () => {
     games = added ? combine(profiles[at].scores, added.scores, chart, exact) : null;
     result = games?.both ?? rate(profiles[at].scores, chart, exact);
-    days = history(result);
+    days = history(inView()!);
   };
   const render = () => {
     if (!result) return show({ kind: "start" });
     show({ kind: "result", view: {
-      name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result, days, progress,
+      name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result: inView()!, days, progress,
       needsSongs: result.unknown.some((s) => !s.osu) && !found?.songs,
-      games: games && added ? { osuName: added.name, etterna: games.etterna, osu: games.osu } : undefined,
+      games: games && added ? { osuName: added.name, show: shown, dans: { both: games.both.rice.dan, etterna: games.etterna.rice.dan, osu: games.osu.rice.dan } } : undefined,
       shared: false, error: problem, osu: isOsu(), online: isOsu() ? undefined : online?.name,
     } });
   };
@@ -212,6 +215,9 @@ export function start(root: HTMLElement, mount: Mount) {
     tick(true);
   }
 
+  /** The osu! plays that stay when Etterna files are opened on top of them */
+  const osuHere = () => (!result || choosing || location.hash ? undefined : isOsu() ? profiles[at] : added);
+
   function read(files: File[]) {
     return take(async () => {
       const list: Profile[] = [];
@@ -221,10 +227,10 @@ export function start(root: HTMLElement, mount: Mount) {
       }
       if (!list.length) throw new Error("There are no scores in that profile.");
       return list.sort((a, b) => b.scores.length - a.scores.length);
-    });
+    }, undefined, undefined, osuHere());
   }
 
-  async function take(get: () => Promise<Profile[]>, name?: string, osu?: string) {
+  async function take(get: () => Promise<Profile[]>, name?: string, osu?: string, stays?: Profile) {
     choosing = false;
     const mine = ++opening;
     const before = result;
@@ -237,12 +243,13 @@ export function start(root: HTMLElement, mount: Mount) {
       profiles = list;
       exact = new Map();
       online = name || osu ? { name: list[0].name, at: Date.now(), osu: !name } : undefined;
-      added = name ? theirs?.profile : undefined;
+      added = name ? theirs?.profile : stays;
+      shown = "both";
       if (list[0].files) exact = new Map(list.flatMap((p) => exactOsu(p.scores)));
-      else localChart = null;
+      else if (!stays) localChart = null;
       if (!name && osu) exact = new Map(exactOsu(list[0].scores));
       at = 0;
-      extra = new Map();
+      if (!stays) extra = new Map();
       theirs?.learn();
       if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
       if (list.length > 1) {
@@ -282,6 +289,7 @@ export function start(root: HTMLElement, mount: Mount) {
       if (mine !== opening || !result) return;
       localChart = f.chart;
       added = f.list[0];
+      shown = "both";
       problem = undefined;
       remember();
       await begin();
@@ -317,11 +325,25 @@ export function start(root: HTMLElement, mount: Mount) {
       const { profile, learn } = await getOsu(name);
       if (mine !== opening || !result) return;
       added = profile;
+      shown = "both";
       learn();
       remember();
       void begin();
     }),
-    removeOsu() { added = undefined; remember(); void begin(); },
+    removeOsu() { added = undefined; shown = "both"; remember(); void begin(); },
+    async addEtterna(name) {
+      const mine = opening;
+      const p = await readOnline(name);
+      if (mine !== opening || !result || !isOsu()) return;
+      added = profiles[at];
+      profiles = [p];
+      at = 0;
+      online = { name: p.name, at: Date.now() };
+      shown = "both";
+      remember();
+      void begin();
+    },
+    showGame(to) { shown = to; days = history(inView()!); render(); },
     openName(name) { found = null; void take(async () => [await readOnline(name)], name.trim()); },
     openOsuFiles: readOsu && openFiles,
     openFile(file) { found = null; void read([file]); },
@@ -352,7 +374,7 @@ export function start(root: HTMLElement, mount: Mount) {
       void begin();
     },
     async share() {
-      const link = `${location.origin}${location.pathname}#r=${await pack(profiles[at].name, result!)}`;
+      const link = `${location.origin}${location.pathname}#r=${await pack(games && shown === "osu" ? added!.name : profiles[at].name, inView()!)}`;
       await navigator.clipboard.writeText(link).catch(() => {});
       return link;
     },
