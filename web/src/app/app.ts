@@ -15,6 +15,8 @@ import { pack, unpack } from "./share.ts";
 const BASE = import.meta.env.BASE_URL;
 /** Plays whose replays are read: far more than can count, far fewer than all */
 const REPLAYS = 400;
+/** Reading score files is switched off for now: build with VITE_FILES=1 to have it back */
+const FILES = !!import.meta.env.VITE_FILES;
 /** osu! charts downloaded for a scores.db without its folder: the hardest ones played well */
 const DOWNLOADS = 400;
 
@@ -71,7 +73,7 @@ export function start(root: HTMLElement, mount: Mount) {
     if (!result) return show({ kind: "start" });
     show({ kind: "result", view: {
       name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result: inView()!, days, progress,
-      needsSongs: result.unknown.some((s) => !s.osu) && !found?.songs,
+      needsSongs: FILES && result.unknown.some((s) => !s.osu) && !found?.songs,
       games: games && added ? { osuName: added.name, show: shown, dans: { both: games.both.rice.dan, etterna: games.etterna.rice.dan, osu: games.osu.rice.dan } } : undefined,
       shared: false, error: problem, osu: isOsu(), online: isOsu() ? undefined : online?.name,
     } });
@@ -317,6 +319,7 @@ export function start(root: HTMLElement, mount: Mount) {
   }
 
   const actions: Actions = {
+    files: FILES,
     board,
     openOsu: readOsu && ((name) => { found = null; void take(async () => [], undefined, name.trim()); }),
     openBoth: readOsu && ((name, osuName) => { found = null; void take(async () => [await readOnline(name)], name.trim(), osuName.trim()); }),
@@ -345,7 +348,7 @@ export function start(root: HTMLElement, mount: Mount) {
     },
     showGame(to) { shown = to; days = history(inView()!); render(); },
     openName(name) { found = null; void take(async () => [await readOnline(name)], name.trim()); },
-    openOsuFiles: readOsu && openFiles,
+    openOsuFiles: FILES && readOsu ? openFiles : undefined,
     openFile(file) { found = null; void read([file]); },
     openDrop(data) {
       // entries are only readable during the event itself
@@ -399,6 +402,11 @@ export function start(root: HTMLElement, mount: Mount) {
   async function own() {
     if (result) return render();
     const kept = await recall<Kept>();
+    if (kept && !FILES) {
+      // results from files, saved before they were switched off
+      if (!kept.online) { kept.profiles = []; void drop(); }
+      if (kept.added?.files) kept.added = undefined;
+    }
     if (kept?.profiles?.length && !result) {
       try {
         await loading;

@@ -73,6 +73,8 @@ export interface Connect {
 }
 
 export interface Actions {
+  /** Whether scores can come from files on the visitor's computer; off for now, scores are only fetched by name */
+  files: boolean;
   /** The leaderboard; missing when the site is built without one */
   board?: { list(): Promise<Entry[]>; join(name: string, game: "etterna" | "osu"): Promise<Entry>; /** Whether osu! names can join */ osu: boolean; connect?: Connect };
   /** Fetches a player's scores from EtternaOnline */
@@ -123,6 +125,6 @@ export function explain(p: Play): string {
     case "vibro": return "This chart can be vibrated at this rate, so it doesn't count.";
     case "rate": return "Only rates from 0.7x to 2.0x are rated.";
     case "unrated": return "The calculator gives this chart no dan.";
-    case "unknown": return p.score.osu ? "This chart isn't rated yet, or couldn't be downloaded." : "The site doesn't know this chart. If you have it, add your Songs folder to rate it.";
+    case "unknown": return p.score.osu ? "This chart isn't rated yet, or couldn't be downloaded." : "The site doesn't know this chart.";
   }
 }

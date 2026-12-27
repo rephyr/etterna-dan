@@ -21,6 +21,7 @@ export async function preview(mount: Mount) {
   const say = (what: string) => (...a: unknown[]) => { console.log(what, a); };
   const show = () => states[new URLSearchParams(location.search).get("state") ?? "result"];
   const update = mount(document.querySelector("#app")!, {
+    files: true,
     openName: () => { update({ kind: "reading", online: "Emi" }); setTimeout(() => update(states.result), 900); },
     openOsu: say("openOsu"),
     openFile: () => { update(states.reading); setTimeout(() => update(states.result), 900); },

@@ -45,8 +45,8 @@ export const mount: Mount = (root, actions) => {
     name.placeholder = osu === "osu" ? "osu! name" : "EtternaOnline name";
     name.setAttribute("aria-label", name.placeholder);
     osuNote.hidden = osu === "etterna";
-    osuFiles.hidden = osu === "etterna";
-    etternaFiles.hidden = osu === "osu";
+    osuFiles.hidden = !actions.files || osu === "etterna";
+    etternaFiles.hidden = !actions.files || osu === "osu";
     setText(osuNote, osu === "both" ? "One dan from your plays in both games. From osu!, it uses the 4K plays in your osu!mania top 200." : "Uses the 4K plays in your osu!mania top 200.");
     seat();
   }
@@ -64,7 +64,7 @@ export const mount: Mount = (root, actions) => {
   const start = h("div", { class: "copy" },
     startTitle, error,
     sites, byName, osuNote, osuFiles, etternaFiles,
-    h("p", {}, "Your files are not uploaded. They are read in this browser."));
+    h("p", { hidden: !actions.files }, "Your files are not uploaded. They are read in this browser."));
   const readingTitle = h("h1", { tabindex: -1 });
   const reading = h("div", { class: "copy", role: "status" }, readingTitle);
 
@@ -133,10 +133,10 @@ export const mount: Mount = (root, actions) => {
   const howSection = h("section", { class: "how", id: "how", "aria-labelledby": "how-h" }, h("h2", { id: "how-h" }, "How it works"),
     h("dl", {},
       point("Charts", "Every chart is rated at the rate you played, with Mania Tracker's open source dan calculator."),
-      point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means the play had no replay, so its osu! accuracy is an estimate."),
-      point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores. With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact."),
+      point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means it is an estimate, because the replay isn't there to measure it from."),
+      point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores." + (actions.files ? " With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact." : "")),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
-      ...(actions.openOsu ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. With scores.db and osu!.db, every ranked and loved 4K play on that computer is used. The charts come from your osu! folder if you drop it. Without it, the 400 hardest you got 90% or more on are downloaded from osu! and osu.direct, and so are the charts of a top 200. Rating them in this browser takes about a minute for 200."),
+      ...(actions.openOsu ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. The charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time." + (actions.files ? " With scores.db and osu!.db, every ranked and loved 4K play on that computer is used." : "")),
         point("Both games", "Each skill takes your 20 best charts from either game. The same chart played in both counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through. With both games on the page you can look at them together or one at a time.")] : []),
       ...(board ? [point("Leaderboard", "It holds players who were added by their EtternaOnline or osu! name. The scores and country come from there, so a dan can't be made up. Your row updates when you look up your dan, at most once an hour, or when you add your name again. Players who connected their osu! account are ranked by both games together. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
@@ -154,10 +154,12 @@ export const mount: Mount = (root, actions) => {
     ui.classList.toggle("dragging", on);
     setText(drop.firstElementChild!, view && !view.shared ? "Drop your Songs folder, a new Etterna.xml or your osu! folder" : "Drop your Etterna folder, Etterna.xml or osu! folder");
   };
+  if (actions.files) {
   window.addEventListener("dragenter", (e) => { if (files(e)) { e.preventDefault(); depth++; hovering(true); } });
   window.addEventListener("dragover", (e) => { if (files(e)) e.preventDefault(); });
   window.addEventListener("dragleave", (e) => { if (files(e) && --depth <= 0) hovering(false); });
   window.addEventListener("drop", (e) => { if (!files(e)) return; e.preventDefault(); hovering(false); actions.openDrop(e.dataTransfer!); });
+  }
 
   /** On the start page the text stands over the low steps; keep it clear of the ladder under it */
   function seat() {
