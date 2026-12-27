@@ -6,7 +6,7 @@ import { compact, type OsuPlayer } from "../web/src/osu/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
 import { readBio } from "../web/src/etterna/online.ts";
 import { chartFile, Rater } from "./rater.ts";
-import { verify, verifyBoth } from "./verify.ts";
+import { osuEntry, verify, verifyBoth } from "./verify.ts";
 
 export { Rater };
 
@@ -18,6 +18,8 @@ const MINUTE = 60_000;
 const PER_MINUTE = 7, WAITING = 6, PER_VISITOR = 20, FRESH = 5 * MINUTE;
 /** osu! asks apps to stay under 60 requests a minute; a player takes 3 */
 const OSU_PER_MINUTE = 15;
+/** Looks at a player whose charts are being rated before what is there is taken: hours, for a long queue */
+const LOOKS = 1000;
 
 export class Board extends DurableObject<Env> {
   private table: Promise<Table> | null = null;
@@ -34,11 +36,13 @@ export class Board extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS players (name TEXT PRIMARY KEY COLLATE NOCASE, at INTEGER NOT NULL, entry TEXT NOT NULL)");
     // tries counts the looks at a link whose osu! charts aren't all rated yet; NULL when it's finished
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS links (etterna TEXT PRIMARY KEY COLLATE NOCASE, osu_id INTEGER NOT NULL UNIQUE, osu_name TEXT NOT NULL, tries INTEGER)");
+    // players who joined with an osu! name alone; tries as above
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS osu_players (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, at INTEGER NOT NULL, entry TEXT NOT NULL, tries INTEGER)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS removed (name TEXT PRIMARY KEY COLLATE NOCASE)");
   }
 
   list(): Entry[] {
-    return this.ctx.storage.sql.exec("SELECT entry FROM players").toArray().map((r) => JSON.parse(r.entry as string));
+    return this.ctx.storage.sql.exec("SELECT entry FROM players UNION ALL SELECT entry FROM osu_players").toArray().map((r) => JSON.parse(r.entry as string));
   }
 
   async join(name: string, visitor: string): Promise<Answer> {
@@ -57,6 +61,50 @@ export class Board extends DurableObject<Env> {
     try { return { status: 200, body: await turn }; }
     catch (error) { return { status: 422, body: { error: (error as Error).message } }; }
     finally { this.waiting--; }
+  }
+
+  /** Puts an osu! player on the board, or on the way there: the dan follows when their charts are rated */
+  async joinOsu(name: string, visitor: string): Promise<Answer> {
+    const sql = this.ctx.storage.sql;
+    const kept = sql.exec("SELECT entry FROM osu_players WHERE name = ? AND at > ?", name, Date.now() - FRESH).toArray()[0];
+    if (kept) return { status: 200, body: JSON.parse(kept.entry as string) };
+    const found = await this.osu(name, visitor);
+    if (found.status !== 200) return found;
+    const player = found.body as OsuPlayer;
+    if (sql.exec("SELECT 1 FROM removed WHERE name = ?", `osu:${player.id}`).toArray().length) return { status: 422, body: { error: `${player.name} was removed from the leaderboard.` } };
+    // someone who connected both accounts has one row
+    const link = sql.exec("SELECT etterna FROM links WHERE osu_id = ?", player.id).toArray()[0];
+    if (link) return this.join(link.etterna as string, visitor);
+    try {
+      const { known, missing } = await this.rater().ratings(player.plays.map((p) => [p[0], p[4]]));
+      const entry = osuEntry(player, known, missing > 0);
+      if (!missing && entry.dan == null) return { status: 422, body: { error: `${player.name} has no dan yet: it takes 4 plays that count, each on a different chart.` } };
+      if (missing) {
+        // keep showing the last dan until the new one is ready
+        const old = sql.exec("SELECT entry FROM osu_players WHERE id = ?", player.id).toArray()[0];
+        if (old) { const before = JSON.parse(old.entry as string) as Entry; entry.dan = entry.osu!.dan = before.dan; entry.skills = before.skills; }
+        await this.ctx.storage.setAlarm(Date.now() + 1000);
+      }
+      this.saveOsu(player.id, entry, missing ? 0 : null);
+      return { status: 200, body: entry };
+    } catch (error) { return { status: 422, body: { error: (error as Error).message } }; }
+  }
+
+  private saveOsu(id: number, entry: Entry, tries: number | null) {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO osu_players (id, name, at, entry, tries) VALUES (?, ?, ?, ?, ?)", id, entry.name, entry.at, JSON.stringify(entry), tries);
+  }
+
+  private rater() { return this.env.RATER.get(this.env.RATER.idFromName("rater")); }
+
+  /** Plays of the players being rated, so looking again doesn't ask osu! again */
+  private plays = new Map<number, { at: number; player: OsuPlayer }>();
+  private async playsOf(id: number): Promise<OsuPlayer> {
+    for (const [k, v] of this.plays) if (v.at < Date.now() - 30 * MINUTE) this.plays.delete(k);
+    const kept = this.plays.get(id);
+    if (kept) return kept.player;
+    const player = await this.best(id);
+    this.plays.set(id, { at: Date.now(), player });
+    return player;
   }
 
   /** Counts a visitor's try. Addresses stay in memory and are forgotten after ten minutes. */
@@ -140,35 +188,53 @@ export class Board extends DurableObject<Env> {
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO players (name, at, entry) VALUES (?, ?, ?)", entry.name, entry.at, JSON.stringify(entry));
   }
 
-  /** Finishes connected players: asks for their osu! plays, waits until the charts are rated, then puts both games together */
+  /** Finishes players whose osu! charts were still being rated: one connected player and one osu! player each time */
   async alarm() {
     const sql = this.ctx.storage.sql;
     const link = sql.exec("SELECT etterna, osu_id, tries FROM links WHERE tries IS NOT NULL ORDER BY tries LIMIT 1").toArray()[0] as { etterna: string; osu_id: number; tries: number } | undefined;
-    if (!link) return;
-    let wait = 10_000;
-    try {
-      const osu = await this.best(link.osu_id);
-      const { known, missing } = await this.env.RATER.get(this.env.RATER.idFromName("rater")).ratings(osu.plays.map((p) => [p[0], p[4]]));
-      if (missing && link.tries < 60) sql.exec("UPDATE links SET tries = tries + 1 WHERE etterna = ?", link.etterna);
-      else {
-        const table = await (this.table ??= gunzip(new Blob([charts])).then((b) => new Table(b)));
-        const entry = await verifyBoth(link.etterna, osu, known, table);
-        // it may have been disconnected or taken off the board while this ran
-        if (sql.exec("SELECT 1 FROM links WHERE etterna = ? AND osu_id = ?", link.etterna, link.osu_id).toArray().length) {
-          this.save(entry);
-          sql.exec("UPDATE links SET tries = NULL, osu_name = ? WHERE etterna = ?", osu.name, link.etterna);
+    if (link) {
+      try {
+        const osu = await this.playsOf(link.osu_id);
+        const { known, missing } = await this.rater().ratings(osu.plays.map((p) => [p[0], p[4]]));
+        if (missing && link.tries < LOOKS) sql.exec("UPDATE links SET tries = tries + 1 WHERE etterna = ?", link.etterna);
+        else {
+          const table = await (this.table ??= gunzip(new Blob([charts])).then((b) => new Table(b)));
+          const entry = await verifyBoth(link.etterna, osu, known, table);
+          // it may have been disconnected or taken off the board while this ran
+          if (sql.exec("SELECT 1 FROM links WHERE etterna = ? AND osu_id = ?", link.etterna, link.osu_id).toArray().length) {
+            this.save(entry);
+            sql.exec("UPDATE links SET tries = NULL, osu_name = ? WHERE etterna = ?", osu.name, link.etterna);
+          }
         }
-        wait = 1000;
+      } catch (error) {
+        console.error(String(error));
+        // give up after a while; the player can add their name again
+        const over = link.tries > LOOKS;
+        sql.exec("UPDATE links SET tries = ? WHERE etterna = ?", over ? null : link.tries + LOOKS / 5, link.etterna);
+        const row = over && sql.exec("SELECT entry FROM players WHERE name = ?", link.etterna).toArray()[0];
+        if (row) { const entry = JSON.parse(row.entry as string) as Entry; if (entry.osu) entry.osu.waiting = false; this.save(entry); }
       }
-    } catch (error) {
-      console.error(String(error));
-      // give up after a while; the player can add their name again
-      sql.exec("UPDATE links SET tries = CASE WHEN tries > 30 THEN NULL ELSE tries + 5 END WHERE etterna = ?", link.etterna);
-      const row = link.tries > 30 && sql.exec("SELECT entry FROM players WHERE name = ?", link.etterna).toArray()[0];
-      if (row) { const entry = JSON.parse(row.entry as string) as Entry; if (entry.osu) entry.osu.waiting = false; this.save(entry); }
-      wait = 30_000;
     }
-    if (sql.exec("SELECT 1 FROM links WHERE tries IS NOT NULL LIMIT 1").toArray().length) await this.ctx.storage.setAlarm(Date.now() + wait);
+    const one = sql.exec("SELECT id, tries FROM osu_players WHERE tries IS NOT NULL ORDER BY tries LIMIT 1").toArray()[0] as { id: number; tries: number } | undefined;
+    if (one) {
+      const here = () => sql.exec("SELECT 1 FROM osu_players WHERE id = ?", one.id).toArray().length > 0;
+      try {
+        const osu = await this.playsOf(one.id);
+        const { known, missing } = await this.rater().ratings(osu.plays.map((p) => [p[0], p[4]]));
+        if (missing && one.tries < LOOKS) sql.exec("UPDATE osu_players SET tries = tries + 1 WHERE id = ?", one.id);
+        else {
+          const entry = osuEntry(osu, known, false);
+          if (entry.dan == null) sql.exec("DELETE FROM osu_players WHERE id = ?", one.id);
+          else if (here()) this.saveOsu(one.id, entry, null);
+        }
+      } catch (error) {
+        console.error(String(error));
+        if (one.tries > LOOKS) sql.exec("DELETE FROM osu_players WHERE id = ?", one.id);
+        else sql.exec("UPDATE osu_players SET tries = tries + ? WHERE id = ?", LOOKS / 5, one.id);
+      }
+    }
+    const left = Number(sql.exec("SELECT (SELECT COUNT(*) FROM links WHERE tries IS NOT NULL) + (SELECT COUNT(*) FROM osu_players WHERE tries IS NOT NULL) AS n").one().n);
+    if (left) await this.ctx.storage.setAlarm(Date.now() + Math.max(1000, 10_000 / left));
   }
 
   // Accounts. Logging in with osu! gives the browser a signed note saying which osu! account it is.
@@ -227,6 +293,7 @@ export class Board extends DurableObject<Env> {
       sql.exec("DELETE FROM links WHERE osu_id = ? OR etterna = ?", me.id, player.name);
       if (old) this.forgetOsu(old.etterna as string);
       sql.exec("INSERT INTO links (etterna, osu_id, osu_name, tries) VALUES (?, ?, ?, 0)", player.name, me.id, me.name);
+      sql.exec("DELETE FROM osu_players WHERE id = ?", me.id); // one row for both
       sql.exec("UPDATE players SET at = 0 WHERE name = ?", player.name); // so that adding works it out again
       return this.join(player.name, visitor);
     } catch (error) { return { status: 422, body: { error: (error as Error).message } }; }
@@ -237,6 +304,14 @@ export class Board extends DurableObject<Env> {
     if (!row) return;
     const { osu, both, ...entry } = JSON.parse(row.entry as string) as Entry;
     this.save(entry);
+  }
+
+  /** Takes an osu! player off the board for good */
+  removeOsu(name: string) {
+    const row = this.ctx.storage.sql.exec("SELECT id FROM osu_players WHERE name = ?", name).toArray()[0];
+    if (!row) return;
+    this.ctx.storage.sql.exec("DELETE FROM osu_players WHERE id = ?", row.id);
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO removed (name) VALUES (?)", `osu:${row.id}`);
   }
 
   remove(name: string) {
@@ -312,17 +387,18 @@ export default {
     if (request.method === "POST") {
       if (!allowed) return send(403, { error: "Players are added from the Etterna Dan site." });
       const text = await request.text();
-      let name: unknown;
-      try { name = text.length < 1000 && JSON.parse(text).name; } catch { /* answered below */ }
-      if (typeof name !== "string" || !name.trim() || name.length > 80) return send(400, { error: "Type an EtternaOnline name." });
-      const { status, body } = await board.join(name.trim(), visitor);
+      let name: unknown, game: unknown;
+      try { if (text.length < 1000) ({ name, game } = JSON.parse(text)); } catch { /* answered below */ }
+      if (typeof name !== "string" || !name.trim() || name.length > 80) return send(400, { error: `Type an ${game === "osu" ? "osu!" : "EtternaOnline"} name.` });
+      const { status, body } = game === "osu" ? await board.joinOsu(name.trim(), visitor) : await board.join(name.trim(), visitor);
       return send(status, body);
     }
     // the owner's way to take someone off, for good:
     // curl -X DELETE -H "authorization: Bearer <ADMIN_KEY>" ".../players?name=..."
     if (request.method === "DELETE") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== `Bearer ${env.ADMIN_KEY}`) return send(403, { error: "Not allowed." });
-      await board.remove(searchParams.get("name") ?? "");
+      if (searchParams.get("osu")) await board.removeOsu(searchParams.get("osu")!);
+      else await board.remove(searchParams.get("name") ?? "");
       return send(200, { ok: true });
     }
     return send(405, { error: "Not allowed." });

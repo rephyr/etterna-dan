@@ -15,6 +15,17 @@ function entryOf(p: Online, table: Table): Entry {
 
 export const verify = async (name: string, table: Table): Promise<Entry> => entryOf(await readOnline(name, true), table);
 
+/** The entry of a player who joined with an osu! name alone */
+export function osuEntry(osu: OsuPlayer, known: OsuRating[], waiting: boolean): Entry {
+  const rated = new Map(known.map((k) => [`osu${k[0]}`, k]));
+  const scores = toProfile(osu).scores;
+  const r = combine([], scores, (key) => {
+    const k = rated.get(key);
+    return k && { notes: k[2], eligible: k[3], at: (r) => (r === k[1] ? toRate(k[4]) : null) };
+  }, new Map()).both;
+  return { name: osu.name, country: osu.country, only: "osu", dan: waiting ? null : r.rice.dan, skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), scores: scores.length, unknown: r.unknown.length, at: Date.now(), osu: { name: osu.name, dan: waiting ? null : r.rice.dan, waiting } };
+}
+
 /** The entry of a player whose osu! account is connected */
 export async function verifyBoth(name: string, osu: OsuPlayer, known: OsuRating[], table: Table): Promise<Entry> {
   const p = await readOnline(name, true);

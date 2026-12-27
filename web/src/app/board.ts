@@ -43,7 +43,8 @@ const connect: Connect = {
 export const board: Actions["board"] = URL_ ? {
   connect: import.meta.env.VITE_OSU ? connect : undefined,
   list: () => ask<Entry[]>("/players", { cache: "no-cache" }),
-  join: (name) => ask<Entry>("/players", { method: "POST", body: JSON.stringify({ name }) }),
+  osu: !!import.meta.env.VITE_OSU,
+  join: (name, game) => post<Entry>("/players", { name, game }),
 } : undefined;
 
 /** VITE_OSU says the Worker has its osu! key */

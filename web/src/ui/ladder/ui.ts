@@ -80,7 +80,7 @@ export const mount: Mount = (root, actions) => {
   } }, copied);
   const over = h("button", { type: "button", class: "btn", onclick: () => actions.forget() });
   const how = h("a", { class: "btn", href: "#how" }, "How it works");
-  const board = actions.board && createBoard(actions.board, (n, osuName) => (osuName && actions.openBoth ? actions.openBoth(n, osuName) : actions.openName(n)));
+  const board = actions.board && createBoard(actions.board, (p) => (p.only ? actions.openOsu?.(p.name) : p.osu && actions.openBoth ? actions.openBoth(p.name, p.osu.name) : actions.openName(p.name)));
   const toBoard = h("a", { class: "btn", href: "#board", hidden: !board }, "Leaderboard");
   const top = h("header", { class: "top" }, site, who, profile, h("div", { class: "acts" }, share, over, toBoard, how));
 
@@ -128,7 +128,7 @@ export const mount: Mount = (root, actions) => {
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
       ...(actions.openOsu ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. Their charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time."),
         point("Both games", "Each skill takes your 20 best charts from either game. The same chart played in both counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through.")] : []),
-      ...(board ? [point("Leaderboard", "It holds players who were added by their EtternaOnline name. The scores and country come from there, so a dan can't be made up. Add a name again to update it. Players who connected their osu! account are ranked by both games together. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
+      ...(board ? [point("Leaderboard", "It holds players who were added by their EtternaOnline or osu! name. The scores and country come from there, so a dan can't be made up. Your row updates when you look up your dan, at most once an hour, or when you add your name again. Players who connected their osu! account are ranked by both games together. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
   const lower = h("div", { class: "lower" }, list.el, h("div", { class: "side" }, days.el, howSection));
@@ -224,7 +224,7 @@ export const mount: Mount = (root, actions) => {
     wrong.hidden = !v.error;
     strip.hidden = progress.hidden && ask.hidden && wrong.hidden;
 
-    board?.me(v.shared ? undefined : v.online);
+    board?.me(v.shared ? undefined : v.osu ? v.name : v.online, v.osu ? "osu" : "etterna");
     list.set(v.result, v.shared, skill);
     days.set(v.days);
   }

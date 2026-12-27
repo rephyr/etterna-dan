@@ -36,9 +36,12 @@ export type State =
 /** A player on the leaderboard */
 export interface Entry {
   name: string;
-  /** Two-letter code from EtternaOnline */
+  /** Two-letter code from EtternaOnline or osu! */
   country: string | null;
-  dan: number;
+  /** Null while an osu! player's charts are being rated */
+  dan: number | null;
+  /** On the board with an osu! name alone: everything here is from osu! */
+  only?: "osu";
   /** Jack, tech, speed, stamina */
   skills: (number | null)[];
   /** Scores the dan is made from, and how many of them are on charts the site doesn't know */
@@ -49,7 +52,7 @@ export interface Entry {
   /** The connected osu! account; `waiting` while its charts are being rated */
   osu?: { name: string; dan: number | null; waiting?: boolean };
   /** From the plays of both games together; `dan` and `skills` above are Etterna's */
-  both?: { dan: number; skills: (number | null)[] };
+  both?: { dan: number | null; skills: (number | null)[] };
 }
 
 /** Connecting an osu! account to a player on the leaderboard */
@@ -68,7 +71,7 @@ export interface Connect {
 
 export interface Actions {
   /** The leaderboard; missing when the site is built without one */
-  board?: { list(): Promise<Entry[]>; join(name: string): Promise<Entry>; connect?: Connect };
+  board?: { list(): Promise<Entry[]>; join(name: string, game: "etterna" | "osu"): Promise<Entry>; /** Whether osu! names can join */ osu: boolean; connect?: Connect };
   /** Fetches a player's scores from EtternaOnline */
   openName(name: string): void;
   /** Fetches a player's best 200 plays from osu!; missing when the site is built without its server */

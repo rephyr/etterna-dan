@@ -309,3 +309,4 @@ body { margin: 0; }
   .ladder-ui .connect p { flex-basis: 100%; }
 }
 .ladder-ui .connect p:has(strong) { flex-basis: 100%; }
+@media (max-width: 640px) { .ladder-ui .join .views { flex: 1 1 100%; } }
