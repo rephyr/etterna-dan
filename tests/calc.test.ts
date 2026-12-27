@@ -277,14 +277,14 @@ test("a player's accuracy page has the same dans as the leaderboard, and says wh
   assert.equal(page.rice.skills.at(-1)!.id, "pure");
 });
 
-test("pure accuracy counts the grades alone: AAA 10, AAAA 15, AAAAA 20", () => {
-  assert.equal(pureOf(AAA), 10);
-  assert.ok(Math.abs(pureOf(AAAA) - 15) < 1e-9);
-  assert.ok(pureOf(AAAAA) > 19.9 && pureOf(1) === 20);
+test("pure accuracy counts the grades alone: AAA 5, AAAA 12, AAAAA 19", () => {
+  assert.equal(pureOf(AAA), 5);
+  assert.ok(Math.abs(pureOf(AAAA) - 12) < 1e-9);
+  assert.ok(Math.abs(pureOf(AAAAA) - 19) < 0.2 && pureOf(1) === 20.5 && pureOf(0.99) < 1.1);
   // the chart's dan makes no difference, a short chart isn't in it
   const run = (n: number, notes: number) => score({ id: `S${n}`, chart: key(n), wife: 0.997, judges: [notes, 0, 0, 0, 0, 0] });
   const pure = (runs: ReturnType<typeof run>[], dan: number) => clean(runs, (k) => ({ ...chart(dan, ["jack"]), notes: k === key(5) ? 100 : 1000 })).skills.at(-1);
-  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 3), 10);
-  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 14), 10);
+  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 3), 5);
+  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 14), 5);
   assert.equal(pure([1, 2, 3].map((n) => run(n, 1000)).concat(run(5, 100)), 3), null);
 });
