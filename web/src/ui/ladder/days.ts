@@ -1,6 +1,6 @@
 // Days through time: a dot for each day's form, a line for the dan.
-import { RICE } from "../../src/calc/labels.ts";
-import type { Day } from "../../src/calc/player.ts";
+import { RICE } from "../../calc/labels.ts";
+import type { Day } from "../../calc/player.ts";
 import { day, h, month, plays, s } from "./dom.ts";
 import { fullName, tint } from "./scale.ts";
 

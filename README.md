@@ -29,7 +29,7 @@ Everything runs in the browser. There is no server, and score files are not uplo
 
 ```sh
 npm install
-npm run dev       # http://localhost:5173
+npm run dev       # http://localhost:5173, and /preview/?state=result for the design on its own
 npm test
 npm run build     # to dist/
 npm run calc      # rebuild the calculator (Rust, wasm32-unknown-unknown)

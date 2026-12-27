@@ -1,8 +1,8 @@
 import "@fontsource/coiny";
 import "@fontsource-variable/maple-mono";
 import "./style.css";
-import type { Skill } from "../../src/calc/player.ts";
-import type { Mount, State, View } from "../../src/ui/contract.ts";
+import type { Skill } from "../../calc/player.ts";
+import { SKILL_NAMES, type Mount, type State, type View } from "../contract.ts";
 import { createDays } from "./days.ts";
 import { count, h, plays, setText } from "./dom.ts";
 import { createLadder } from "./ladder.ts";
@@ -56,7 +56,9 @@ export const mount: Mount = (root, actions) => {
   const progress = h("div", { class: "progress" }, rated, bar);
   const askText = h("p", {});
   const ask = h("div", { class: "ask" }, askText, h("button", { type: "button", class: "btn main", onclick: () => actions.openFolder() }, "Choose the Songs folder"));
-  const strip = h("div", { class: "strip" }, progress, ask);
+  const wrong = h("p", { class: "error", role: "alert" });
+  const strip = h("div", { class: "strip" }, wrong, progress, ask);
+  const hint = h("p", { class: "hint" });
 
   const ln = createLadder("ln", choose);
   const lnSection = h("section", { class: "long", "aria-labelledby": "ln-h" }, h("h2", { id: "ln-h" }, "Long notes"), h("p", { class: "note" }), ln.el);
@@ -72,7 +74,7 @@ export const mount: Mount = (root, actions) => {
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
   const lower = h("div", { class: "lower" }, list.el, h("div", { class: "side" }, days.el, howSection));
   const drop = h("div", { class: "drop", "aria-hidden": "true" }, h("p", {}));
-  root.replaceChildren(h("div", { class: "ladder-ui" }, top, h("main", {}, hero, strip, lnSection, lower), drop));
+  root.replaceChildren(h("div", { class: "ladder-ui" }, top, h("main", {}, hero, hint, strip, lnSection, lower), drop));
   const ui = root.firstElementChild as HTMLElement;
 
   // dropping works anywhere, in every state
@@ -125,6 +127,15 @@ export const mount: Mount = (root, actions) => {
     setText(noDan.lastElementChild!, `${n === 1 ? "1 play counts" : `${n} plays count`} so far. You get a dan at 4, each on a different chart.`);
     rice.set({ dan: r.dan, skills: r.skills.map(filled), selected: skill }, arrive);
 
+    // what holds the dan down: a full skill needs a play over its lowest one, any other a play over its average
+    const open = r.skills.filter((k) => k.dan != null).sort((a, b) => a.dan! - b.dan!);
+    const low = v.shared || r.dan == null || open.length < 2 ? undefined : open[0];
+    hint.hidden = !low;
+    if (low) {
+      const name = SKILL_NAMES[low.id], over = low.floor ?? low.dan!;
+      setText(hint, `${name} holds it down. A play worth over ${over.toFixed(2)} (${fullName(over, "rc")}) on a new ${name.toLowerCase()} chart raises it.`);
+    }
+
     const credited = all.filter((p) => p.side === "ln" && p.dan != null).length;
     lnSection.hidden = l.dan == null && !credited;
     if (!lnSection.hidden) {
@@ -141,7 +152,9 @@ export const mount: Mount = (root, actions) => {
     }
     ask.hidden = !v.needsSongs || !unknown.length || v.shared;
     setText(askText, `${plays(unknown.length)} ${unknown.length === 1 ? "is on a chart" : "are on charts"} this site doesn't know yet. Your Songs folder lets it rate them.`);
-    strip.hidden = progress.hidden && ask.hidden;
+    setText(wrong, v.error ?? "");
+    wrong.hidden = !v.error;
+    strip.hidden = progress.hidden && ask.hidden && wrong.hidden;
 
     list.set(v.result, v.shared, skill);
     days.set(v.days);
@@ -160,7 +173,7 @@ export const mount: Mount = (root, actions) => {
       show(state.view, was !== "result");
     } else {
       view = null;
-      noDan.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      noDan.hidden = hint.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       setText(error, state.kind === "start" ? state.error ?? "" : "");
       error.hidden = !error.textContent;
       rice.empty();

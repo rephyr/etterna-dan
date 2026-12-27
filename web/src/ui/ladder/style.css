@@ -247,3 +247,8 @@ body { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .ladder-ui *, .ladder-ui *::before { animation: none !important; transition: none !important; }
 }
+.ladder-ui .hint { margin: 24px var(--gut) 0; text-wrap: pretty; }
+.ladder-ui .strip .error { flex-basis: 100%; }
+/* the chart is drawn to its box, so the box must never grow to the chart */
+.ladder-ui .side > *, .ladder-ui .lower > * { min-width: 0; }
+.ladder-ui .days .chart { overflow: hidden; contain: inline-size; }

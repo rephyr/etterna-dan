@@ -1,5 +1,5 @@
 // The ladder's numbers: where a dan sits, its colour, its name, the next step up.
-import { danName, LN_TOP, RICE, type Side } from "../../src/calc/labels.ts";
+import { danName, LN_TOP, RICE, type Side } from "../../calc/labels.ts";
 
 export const topOf = (side: Side) => (side === "ln" ? LN_TOP : RICE.length);
 /** 0 to 1 along the ladder; a dan's step reaches half a level to each side */

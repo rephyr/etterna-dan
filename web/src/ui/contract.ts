@@ -16,6 +16,8 @@ export interface View {
   needsSongs: boolean;
   /** Someone else's shared result: `result.plays` holds only a few of the best plays, `days` is empty, no share or profile controls */
   shared: boolean;
+  /** Something the visitor just opened didn't work; the result stays as it was */
+  error?: string;
 }
 
 export type State =

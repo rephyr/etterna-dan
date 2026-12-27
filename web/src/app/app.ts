@@ -32,6 +32,7 @@ export function start(root: HTMLElement, mount: Mount) {
   let progress: { done: number; total: number } | null = null;
   let found: Found | null = null;
   let pool: Promise<Pool> | null = null;
+  let problem: string | undefined;
   let run = 0; // a newer file or profile makes background work for the old one stop
 
   const chart = (key: string): Chart | undefined => {
@@ -43,7 +44,7 @@ export function start(root: HTMLElement, mount: Mount) {
 
   const show = (state: State) => update(state);
   const fail = (error: string) => (result ? alertLine(error) : show({ kind: "start", error }));
-  const alertLine = (error: string) => { console.warn(error); render(); };
+  const alertLine = (error: string) => { problem = error; render(); };
   const compute = () => {
     result = rate(profiles[at].scores, chart, exact);
     days = history(result);
@@ -52,12 +53,13 @@ export function start(root: HTMLElement, mount: Mount) {
     if (!result) return show({ kind: "start" });
     show({ kind: "result", view: {
       name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result, days, progress,
-      needsSongs: result.unknown.length > 0 && !found?.songs, shared: false,
+      needsSongs: result.unknown.length > 0 && !found?.songs, shared: false, error: problem,
     } });
   };
   const remember = () => keep({ profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
 
   async function begin() {
+    problem = undefined;
     const mine = ++run;
     progress = null;
     compute();
@@ -111,7 +113,6 @@ export function start(root: HTMLElement, mount: Mount) {
       for (const name of here) {
         const want = packs.get(name.toLowerCase())!;
         const left = new Set(want.keys());
-        const count = left.size;
         const running = new Set<Promise<void>>();
         for await (const file of songs.charts(name)) {
           if (!left.size || mine !== run) break;
@@ -130,7 +131,6 @@ export function start(root: HTMLElement, mount: Mount) {
         if (mine !== run) return;
         // charts no longer in that pack: nothing to wait for
         progress = { ...progress!, total: progress!.total - left.size };
-        void count;
       }
     } catch (error) {
       console.error(error);
@@ -163,7 +163,7 @@ export function start(root: HTMLElement, mount: Mount) {
     } catch (error) {
       result = before;
       const text = !table ? "The chart list didn't load. Check your connection and reload the page." : (error as Error).message;
-      show({ kind: "start", error: text });
+      fail(text);
     }
   }
 

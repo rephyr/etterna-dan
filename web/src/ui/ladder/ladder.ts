@@ -1,7 +1,7 @@
 // The ladder: steps across the full width, filled to a dan, with the skills hung under it.
-import { RICE, type Side } from "../../src/calc/labels.ts";
-import type { Skill } from "../../src/calc/player.ts";
-import { SKILL_NAMES } from "../../src/ui/contract.ts";
+import { RICE, type Side } from "../../calc/labels.ts";
+import type { Skill } from "../../calc/player.ts";
+import { SKILL_NAMES } from "../contract.ts";
 import { h, s, setText } from "./dom.ts";
 import { along, fullName, next, tint, topOf } from "./scale.ts";
 

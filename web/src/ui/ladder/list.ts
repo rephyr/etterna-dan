@@ -1,7 +1,7 @@
 // The plays: which count, which don't and why. One page of rows in the DOM at a time.
-import type { Side } from "../../src/calc/labels.ts";
-import type { Play, Result, Status } from "../../src/calc/player.ts";
-import { explain, SKILL_NAMES } from "../../src/ui/contract.ts";
+import type { Side } from "../../calc/labels.ts";
+import type { Play, Result, Status } from "../../calc/player.ts";
+import { explain, SKILL_NAMES } from "../contract.ts";
 import { count, day, h, plays as nPlays, setText } from "./dom.ts";
 import { fullName, tint } from "./scale.ts";
 
