@@ -390,6 +390,14 @@ export function start(root: HTMLElement, mount: Mount) {
   let cleaned: { of: Profile; result: Promise<Result> } | null = null;
   const spreads = new Map<number, Promise<number | null>>();
 
+  /** EtternaOnline answers 60 times a minute, and a page of runs with their replays can go over that */
+  const patient = async <T>(ask: () => Promise<T>): Promise<T> => {
+    for (let tries = 0; ; tries++) {
+      try { return await ask(); } catch (e) { if (tries >= 3) throw e; }
+      await new Promise((r) => setTimeout(r, 20_000));
+    }
+  };
+
   const actions: Actions = {
     accuracy() {
       const mine = of("etterna"), name = names().etterna;
@@ -404,7 +412,7 @@ export function start(root: HTMLElement, mount: Mount) {
     spread(id) {
       const name = names().etterna;
       if (!name) return Promise.resolve(null);
-      if (!spreads.has(id)) { const ms = readSpread(name, id); spreads.set(id, ms); ms.catch(() => spreads.delete(id)); }
+      if (!spreads.has(id)) { const ms = patient(() => readSpread(name, id)); spreads.set(id, ms); ms.catch(() => spreads.delete(id)); }
       return spreads.get(id)!;
     },
     files: FILES,

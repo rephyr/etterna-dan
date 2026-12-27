@@ -298,7 +298,9 @@ body { margin: 0; }
 .ladder-ui .board .said.bad { color: #ffb3b8; }
 .ladder-ui .board .row { align-items: center; padding: 14px 0; grid-template-columns: 36px minmax(230px, 2fr) minmax(170px, 1.3fr) repeat(4, minmax(100px, 1fr)); }
 .ladder-ui .board .row.head { padding: 6px 0; }
-.ladder-ui .board .clean .row { grid-template-columns: 36px minmax(196px, 2fr) minmax(150px, 1.3fr) repeat(5, minmax(78px, 1fr)) 80px 92px; column-gap: 14px; }
+.ladder-ui .board .clean .row { grid-template-columns: 36px minmax(212px, 2.9fr) minmax(136px, 1.5fr) repeat(5, minmax(76px, 1fr)) 80px 88px; column-gap: 14px; }
+.ladder-ui .board .clean .who button { font-size: 20px; }
+.ladder-ui .board .clean .row:not(.head) .worth { flex-wrap: wrap; gap: 0 9px; }
 .ladder-ui .board .row:not(.head) .worth b { font-size: 24px; }
 .ladder-ui .who:not(.head *) { display: flex; align-items: center; gap: 18px; }
 .ladder-ui .who .called { min-width: 0; }
