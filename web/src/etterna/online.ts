@@ -34,12 +34,17 @@ async function ask<T>(path: string): Promise<T | null> {
   return r.json() as Promise<T>;
 }
 
-interface Page { data: (Row & { user?: { username?: string } })[]; meta: { last_page: number } }
-const page = (name: string, sort: string, n: number) =>
-  ask<Page>(`users/${encodeURIComponent(name)}/scores?page=${n}&limit=${PAGE}&sort=-${sort}`);
+interface Page { data: (Row & { user?: { username?: string; country?: string | null } })[]; meta: { last_page: number } }
+export interface Online extends Profile { /** Two-letter code from the player's profile */ country: string | null }
+
+/** Keeps only the scores: a page is megabytes of artwork */
+async function page(name: string, sort: string, n: number) {
+  const p = await ask<Page>(`users/${encodeURIComponent(name)}/scores?page=${n}&limit=${PAGE}&sort=-${sort}`);
+  return p && { user: p.data[0]?.user, last: p.meta.last_page, scores: p.data.flatMap((r) => toScore(r) ?? []) };
+}
 
 /** The player's best few hundred scores. Names there are case-sensitive, so a miss is looked up in the player search. */
-export async function readOnline(typed: string): Promise<Profile> {
+export async function readOnline(typed: string, oneByOne = false): Promise<Online> {
   let name = typed.trim().replace(/^.*etternaonline\.com\/users\/([^/?#]+).*$/i, (_, n) => decodeURIComponent(n));
   let first = await page(name, "overall", 1);
   if (!first) {
@@ -49,12 +54,14 @@ export async function readOnline(typed: string): Promise<Profile> {
     if (same) first = await page((name = same), "overall", 1);
     if (!first) throw new Error(`EtternaOnline has no player called ${name}.${names.length ? ` Close names: ${names.slice(0, 5).join(", ")}.` : ""}`);
   }
-  const last = first.meta.last_page;
+  const last = first.last;
   // MSD rates jack plays low for their dan, so the best chordjack scores are asked for too
   const more = SORTS.flatMap(([sort, pages], i) => (i && last <= SORTS[0][1] ? [] : Array.from({ length: Math.min(pages, last) }, (_, n) => [sort, n + 1] as const))).slice(1);
-  const rest = await Promise.all(more.map(([sort, n]) => page(name, sort, n)));
+  const rest: Awaited<ReturnType<typeof page>>[] = [];
+  if (oneByOne) for (const [sort, n] of more) rest.push(await page(name, sort, n));
+  else rest.push(...(await Promise.all(more.map(([sort, n]) => page(name, sort, n)))));
   const scores = new Map<string, Score>();
-  for (const r of [first, ...rest].flatMap((p) => p?.data ?? [])) { const s = toScore(r); if (s) scores.set(s.id, s); }
+  for (const s of [first, ...rest].flatMap((p) => p?.scores ?? [])) scores.set(s.id, s);
   if (!scores.size) throw new Error(`${name} has no 4K scores on EtternaOnline.`);
-  return { name: first.data[0]?.user?.username ?? name, scores: [...scores.values()] };
+  return { name: first.user?.username ?? name, country: first.user?.country ?? null, scores: [...scores.values()] };
 }

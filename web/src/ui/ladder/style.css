@@ -260,3 +260,35 @@ body { margin: 0; }
 .ladder-ui .people button:hover, .ladder-ui .people button:focus-visible { border-color: var(--pink); }
 .ladder-ui .people strong { font-weight: 650; font-size: 1.1em; overflow-wrap: anywhere; min-width: 0; }
 .ladder-ui .people span { color: var(--soft); }
+
+/* leaderboard */
+.ladder-ui .board { margin: 56px var(--gut) 0; container: board / inline-size; scroll-margin-top: 24px; }
+.ladder-ui[data-state=result] .board { margin: 0 var(--gut) 80px; }
+.ladder-ui .join { display: flex; flex-wrap: wrap; gap: 12px; flex: 0 1 auto; min-width: 0; }
+.ladder-ui .board .tools input { flex: 0 1 240px; }
+.ladder-ui .board .said { text-align: left; min-height: 1.55em; margin-bottom: 8px; }
+.ladder-ui .board .said.bad { color: #ffb3b8; }
+.ladder-ui .board .row { grid-template-columns: 44px minmax(160px, 1.4fr) minmax(120px, 1fr) 210px repeat(4, minmax(112px, 1fr)); }
+.ladder-ui .board .one .row { grid-template-columns: 44px minmax(160px, 1.4fr) 210px repeat(4, minmax(112px, 1fr)); }
+.ladder-ui .board .one .from, .ladder-ui .board .one .head .c:nth-child(3) { display: none; }
+.ladder-ui .board .c { min-width: 0; }
+.ladder-ui .place { color: var(--soft); }
+.ladder-ui .from { color: var(--soft); overflow-wrap: anywhere; }
+.ladder-ui .who button { padding: 4px 0; border: 0; background: none; font-weight: 600; text-align: left; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
+.ladder-ui .who button:hover { text-decoration-color: var(--pink); }
+.ladder-ui .skill-dan { display: flex; gap: 8px; align-items: baseline; }
+.ladder-ui .skill-dan span { color: var(--soft); font-size: 14px; }
+.ladder-ui .board .row.mine { background: #24142f; box-shadow: -10px 0 #24142f, 10px 0 #24142f; }
+.ladder-ui .board > .btn { margin-top: 16px; }
+@container board (max-width: 1080px) {
+  .ladder-ui .board .rows .row.head { display: none; }
+  .ladder-ui .board .row, .ladder-ui .board .one .row { display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 8px; padding: 12px 0; }
+  .ladder-ui .board .row .worth { grid-column: 3; grid-row: 1; }
+  .ladder-ui .board .row .from { grid-column: 2 / -1; font-size: 14px; }
+  .ladder-ui .board .row .skill-dan { display: none; }
+}
+@media (max-width: 640px) {
+  .ladder-ui[data-state=result] .acts .btn { flex: 1 1 40%; }
+  .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }
+  .ladder-ui .board .join input { flex: 1 1 0; }
+}

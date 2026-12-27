@@ -6,6 +6,7 @@ import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } fr
 import { readOnline } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import type { Actions, Mount, State } from "../ui/contract.ts";
+import { board } from "./board.ts";
 import { drop, keep, recall } from "./memory.ts";
 import { pack, unpack } from "./share.ts";
 
@@ -57,7 +58,7 @@ export function start(root: HTMLElement, mount: Mount) {
     if (!result) return show({ kind: "start" });
     show({ kind: "result", view: {
       name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result, days, progress,
-      needsSongs: result.unknown.length > 0 && !found?.songs, shared: false, error: problem,
+      needsSongs: result.unknown.length > 0 && !found?.songs, shared: false, error: problem, online: online?.name,
     } });
   };
   const remember = () => keep({ online, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
@@ -202,6 +203,7 @@ export function start(root: HTMLElement, mount: Mount) {
   }
 
   const actions: Actions = {
+    board,
     openName(name) { found = null; void take(async () => [await readOnline(name)], name.trim()); },
     openFile(file) { found = null; void read([file]); },
     openDrop(data) {

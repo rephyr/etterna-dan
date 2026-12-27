@@ -20,6 +20,17 @@ Everything runs in the browser. There is no server, and score files are not uplo
 - The same chart uploaded twice with different notes or timing counts as two charts.
 - The rice half of rice-and-LN hybrids is not credited separately.
 
+## Leaderboard
+
+`board/` is a small Cloudflare Worker with one Durable Object. It gets a name, fetches the scores and country from EtternaOnline, works out the dan with the same code as the page, and keeps the result. The site shows the leaderboard when it is built with `VITE_BOARD` set to the Worker's address.
+
+```sh
+cd board && npm install
+npx wrangler dev      # try it locally
+npx wrangler deploy
+npx wrangler secret put ADMIN_KEY   # lets you remove players, see worker.ts
+```
+
 ## Checks
 
 - 320 of 320 chart and rate pairs gave the same dan and skills in wasm as Mania Tracker's native build.

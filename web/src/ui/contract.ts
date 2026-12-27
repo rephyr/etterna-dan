@@ -16,6 +16,8 @@ export interface View {
   needsSongs: boolean;
   /** Someone else's shared result: `result.plays` holds only a few of the best plays, `days` is empty, no share or profile controls */
   shared: boolean;
+  /** The EtternaOnline name the scores came from */
+  online?: string;
   /** Something the visitor just opened didn't work; the result stays as it was */
   error?: string;
 }
@@ -27,7 +29,24 @@ export type State =
   | { kind: "choose"; profiles: { name: string; scores: number; last: string }[] }
   | { kind: "result"; view: View };
 
+/** A player on the leaderboard */
+export interface Entry {
+  name: string;
+  /** Two-letter code from EtternaOnline */
+  country: string | null;
+  dan: number;
+  /** Jack, tech, speed, stamina */
+  skills: (number | null)[];
+  /** Scores the dan is made from, and how many of them are on charts the site doesn't know */
+  scores: number;
+  unknown: number;
+  /** When it was worked out, in ms */
+  at: number;
+}
+
 export interface Actions {
+  /** The leaderboard; missing when the site is built without one */
+  board?: { list(): Promise<Entry[]>; join(name: string): Promise<Entry> };
   /** Fetches a player's scores from EtternaOnline */
   openName(name: string): void;
   /** An Etterna.xml from an <input type=file> */

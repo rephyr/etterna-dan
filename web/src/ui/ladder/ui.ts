@@ -3,6 +3,7 @@ import "@fontsource-variable/maple-mono";
 import "./style.css";
 import type { Skill } from "../../calc/player.ts";
 import { SKILL_NAMES, type Mount, type State, type View } from "../contract.ts";
+import { createBoard } from "./board.ts";
 import { createDays } from "./days.ts";
 import { count, day, h, plays, setText } from "./dom.ts";
 import { createLadder } from "./ladder.ts";
@@ -53,7 +54,9 @@ export const mount: Mount = (root, actions) => {
   } }, copied);
   const over = h("button", { type: "button", class: "btn", onclick: () => actions.forget() });
   const how = h("a", { class: "btn", href: "#how" }, "How it works");
-  const top = h("header", { class: "top" }, site, who, profile, h("div", { class: "acts" }, share, over, how));
+  const board = actions.board && createBoard(actions.board, (n) => actions.openName(n));
+  const toBoard = h("a", { class: "btn", href: "#board", hidden: !board }, "Leaderboard");
+  const top = h("header", { class: "top" }, site, who, profile, h("div", { class: "acts" }, share, over, toBoard, how));
 
   const danTitle = h("h1", { class: "unseen", tabindex: -1 });
   const noDan = h("div", { class: "copy no-dan" }, h("p", { class: "big" }, "No dan yet"), h("p", {}));
@@ -80,11 +83,12 @@ export const mount: Mount = (root, actions) => {
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means the play had no replay, so its osu! accuracy is an estimate."),
       point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores. With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact."),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
+      ...(board ? [point("Leaderboard", "It holds players who were added by their EtternaOnline name. The scores and country come from there, so a dan can't be made up. Add a name again to update it. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
   const lower = h("div", { class: "lower" }, list.el, h("div", { class: "side" }, days.el, howSection));
   const drop = h("div", { class: "drop", "aria-hidden": "true" }, h("p", {}));
-  root.replaceChildren(h("div", { class: "ladder-ui" }, top, h("main", {}, hero, hint, strip, lnSection, lower), drop));
+  root.replaceChildren(h("div", { class: "ladder-ui" }, top, h("main", {}, hero, hint, strip, lnSection, lower, board?.el), drop));
   const ui = root.firstElementChild as HTMLElement;
 
   // dropping works anywhere, in every state
@@ -166,6 +170,7 @@ export const mount: Mount = (root, actions) => {
     wrong.hidden = !v.error;
     strip.hidden = progress.hidden && ask.hidden && wrong.hidden;
 
+    board?.me(v.shared ? undefined : v.online);
     list.set(v.result, v.shared, skill);
     days.set(v.days);
   }
@@ -178,11 +183,13 @@ export const mount: Mount = (root, actions) => {
     start.hidden = kind !== "start"; reading.hidden = kind !== "reading"; chooser.hidden = kind !== "choose";
     danTitle.hidden = who.hidden = share.hidden = over.hidden = lower.classList.toggle("bare", !result);
     list.el.hidden = !result;
+    if (board) { if (result) lower.after(board.el); else lower.before(board.el); }
     if (state.kind === "result") {
       if (was !== "result") { skill = ""; list.reset(); }
       show(state.view, was !== "result");
     } else {
       view = null;
+      board?.me(undefined);
       noDan.hidden = hint.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
         h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
