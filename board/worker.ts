@@ -15,8 +15,8 @@ export interface Env { BOARD: DurableObjectNamespace<Board>; RATER: DurableObjec
 type Answer = { status: number; body: unknown };
 
 const MINUTE = 60_000;
-/** EtternaOnline allows 60 requests a minute and a player takes up to 8 */
-const PER_MINUTE = 7, WAITING = 6, PER_VISITOR = 20, FRESH = 5 * MINUTE;
+/** EtternaOnline allows 60 requests a minute and a player takes up to 10 */
+const PER_MINUTE = 5, WAITING = 6, PER_VISITOR = 20, FRESH = 5 * MINUTE;
 /** osu! asks apps to stay under 60 requests a minute; a player takes 3 */
 const OSU_PER_MINUTE = 15;
 /** A player takes 5 of Quaver's 100 requests a minute; its charts take most of the others */

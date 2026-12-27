@@ -1,6 +1,7 @@
 // What the app gives a design, and what a design can ask the app to do.
 // A design is one function: mount(root, actions) returns update(state).
 
+import type { Clean } from "../calc/clean.ts";
 import type { Day, Play, Result } from "../calc/player.ts";
 
 export type Game = "etterna" | "osu" | "quaver";
@@ -49,6 +50,8 @@ export interface Entry {
   only?: "osu";
   /** Jack, tech, speed, stamina */
   skills: (number | null)[];
+  /** From the AAAs on EtternaOnline; missing for osu! players and for rows from before it was there */
+  acc?: Clean;
   /** Scores the dan is made from, and how many of them are on charts the site doesn't know */
   scores: number;
   unknown: number;

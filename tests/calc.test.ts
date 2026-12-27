@@ -8,7 +8,8 @@ import { packTable, RATES, Table, type ChartRow } from "../web/src/calc/table.ts
 import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
-import { readOnline } from "../web/src/etterna/online.ts";
+import { readClean, readOnline } from "../web/src/etterna/online.ts";
+import { AAA, clean } from "../web/src/calc/clean.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
@@ -226,4 +227,23 @@ test("scores.db and osu!.db: ranked and loved 4K mania only, by name, with rates
   assert.throws(() => readOsuFiles(buffer(scores), buffer(scores)), /osu!\.db/);
   assert.throws(() => readOsuFiles(buffer(Buffer.from("nonsense that is long enough")), buffer(osuDb(charts))), /scores\.db/);
   assert.throws(() => readOsuFiles(buffer(scoresDb([s("c")])), buffer(osuDb(charts))), /no plays/);
+});
+
+test("accuracy dan: hardest charts with a AAA, each once, at the chart's own dan", () => {
+  const known = (k: string) => (k === key(99) ? undefined : chart(Number.parseInt(k.slice(1, 13), 16)));
+  const aaa = (n: number, o: Partial<Score> = {}) => score({ id: `S${n}${o.wife ?? ""}`, chart: key(n), song: `song ${n}`, wife: 0.998, judges: [980, 20, 0, 0, 0, 0], ...o });
+  assert.equal(clean([aaa(5), aaa(6), aaa(7)], known).dan, null);
+  const c = clean([aaa(5), aaa(6), aaa(7), aaa(8), aaa(8, { wife: 0.9996 }), aaa(12, { wife: 0.9969 }), aaa(13, { valid: false }), aaa(99)], known);
+  assert.equal(c.dan, 6.5);
+  assert.deepEqual([c.aaa, c.aaaa, c.top?.song, c.top?.dan], [5, 1, "song 8", 8]);
+  assert.equal(clean(Array.from({ length: 25 }, (_, i) => aaa(i + 1)), known).dan, 15.5);
+});
+
+test("EtternaOnline: the clean scores stop where the AAAs do", async (t) => {
+  const asked: string[] = [];
+  const row = (n: number, wife: number) => ({ key: `S${n}`, rate: 1, datetime: "", wife, valid: true, grade: "AAA", marvelous: 1, perfect: 0, great: 0, good: 0, bad: 0, miss: 0, chart: { key: key(n), keys: 4 } });
+  t.mock.method(globalThis, "fetch", async (url: string) => { asked.push(url); return Response.json({ data: asked.length === 1 ? [row(1, 99.98), row(2, 99.8)] : [row(3, 99.7), row(4, 99.69)], meta: { last_page: 9 } }); });
+  assert.deepEqual((await readClean("Emi", AAA, 5)).map((s) => s.id), ["S1", "S2", "S3"]);
+  assert.equal(asked.length, 2);
+  assert.match(asked[0], /sort=-wife/);
 });

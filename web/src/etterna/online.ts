@@ -64,6 +64,18 @@ export async function readBio(typed: string): Promise<{ name: string; bio: strin
   return { name: got.data.username ?? name, bio: got.data.bio ?? "" };
 }
 
+/** The player's most accurate scores, down to `least`. Few of them are among the hardest ones that readOnline gets. `name` as readOnline gives it. */
+export async function readClean(name: string, least: number, pages = 2): Promise<Score[]> {
+  const scores: Score[] = [];
+  for (let n = 1; n <= pages; n++) {
+    const p = await page(name, "wife", n);
+    if (!p) break;
+    scores.push(...p.scores.filter((s) => s.wife >= least));
+    if (n >= p.last || p.scores.some((s) => s.wife < least)) break;
+  }
+  return scores;
+}
+
 /** The player's best few hundred scores */
 export async function readOnline(typed: string, oneByOne = false): Promise<Online> {
   const { name, got: first } = await find(typed, (n) => page(n, "overall", 1));
