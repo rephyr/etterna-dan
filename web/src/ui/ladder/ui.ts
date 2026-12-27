@@ -18,7 +18,7 @@ export const mount: Mount = (root, actions) => {
   const file = h("input", { type: "file", accept: ".xml,text/xml", hidden: true });
   file.addEventListener("change", () => { const f = file.files?.[0]; file.value = ""; if (f) actions.openFile(f); });
   const error = h("p", { class: "error", role: "alert" });
-  const startTitle = h("h1", { tabindex: -1 }, "Your Etterna scores as an osu!mania dan");
+  const startTitle = h("h1", { tabindex: -1 }, "Your dan from osu!mania and Etterna");
   const name = h("input", { type: "text", name: "username", required: true, maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "EtternaOnline name", autocomplete: "username", autocapitalize: "off", spellcheck: "false" });
   const byName = h("form", { class: "by-name" }, name, h("button", { class: "btn main" }, "Get my dan"));
   const name2 = h("input", { type: "text", maxlength: 80, placeholder: "osu! name", "aria-label": "osu! name", autocapitalize: "off", spellcheck: "false" });
@@ -51,7 +51,7 @@ export const mount: Mount = (root, actions) => {
   const start = h("div", { class: "copy" },
     startTitle, error,
     sites, byName, osuNote,
-    h("p", {}, "Or choose a profile from your computer. Open your Etterna folder and pick one of its profiles. This also has the scores you never uploaded."),
+    h("p", {}, "For Etterna you can also use the files on your computer. Open your Etterna folder and pick one of its profiles. This also has the scores you never uploaded."),
     h("div", { class: "buttons" },
       h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose your Etterna profile"),
       h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Choose Etterna.xml"), file),

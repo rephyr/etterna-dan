@@ -1,8 +1,10 @@
 # Etterna Dan
 
-Reads your Etterna scores and gives you your osu!mania dan: overall, and for jack, tech, speed and stamina.
+https://etternadan.com
 
-Everything runs in the browser. There is no server, and score files are not uploaded. Scores can also come from an EtternaOnline name.
+Gives you your 4K dan from your osu!mania plays, your Etterna scores, or both together: overall, and for jack, tech, speed and stamina.
+
+Scores come from an osu! name, an EtternaOnline name or Etterna's own files. The files are read in the browser and not uploaded. A small server keeps the leaderboard and asks osu! for plays.
 
 ## How it works
 
