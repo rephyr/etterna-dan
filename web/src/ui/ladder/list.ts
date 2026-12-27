@@ -20,6 +20,7 @@ const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
 
 /** The plays a skill's average is made of, by the calculator's own rule */
 function windowOf(plays: Play[], id: string, every = false): Set<Play> {
+  if (id === "pure") return new Set(plays.filter((p) => p.pure != null).sort((a, b) => b.pure! - a.pure!).slice(0, 20));
   const list = plays.filter((p) => (p.status === "counts" || p.status === "outside") && p.skills.includes(id)).sort(byWorth).slice(0, 20);
   const cut = list.slice(0, 5).reduce((a, p) => a + p.dan!, 0) / Math.min(5, list.length || 1) - 5;
   while (!every && list.length > 4 && list[list.length - 1].dan! < cut) list.pop();
@@ -65,9 +66,10 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
   }
 
   const counting = (p: Play) => (shared ? p.dan != null : skill ? windows.get(skill)!.has(p) : p.status === "counts");
-  const fits = (p: Play) => (!skill || p.skills.includes(skill)) && (!query || p.score.song.toLowerCase().includes(query) || p.score.pack.toLowerCase().includes(query));
+  const fits = (p: Play) => (!skill || (skill === "pure" ? p.pure != null : p.skills.includes(skill))) && (!query || p.score.song.toLowerCase().includes(query) || p.score.pack.toLowerCase().includes(query));
 
   function reasonFor(p: Play): string {
+    if (skill === "pure") return "You have 20 charts with better accuracy.";
     // counts somewhere, but not in the skill being looked at
     if (p.status === "counts" && skill) return `Counts for ${p.skills.filter((s) => s !== skill).map(skillName).join(" and ") || "your dan"}. 20 better plays already fill ${skillName(skill)}.`;
     return explain(p);
@@ -89,7 +91,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
       h("div", { class: `c acc ${p.score.osu ? "" : gradeOf(wife)}`, role: "cell", title: gradeOf(wife), "data-name": p.score.osu ? "" : "Etterna", hidden: allOsu }, p.score.osu ? "" : clean ? `${(Math.floor(wife * 1e5) / 1e3).toFixed(3)}%` : pct(wife)),
       clean ? urOf(p) : h("div", { class: "c acc", role: "cell", "data-name": "osu!" }, (p.exact ? "" : "~") + pct(p.osu)),
       danCell("chart", p.chartDan, p.side, "chart"),
-      danCell("worth", p.dan, p.side, "worth"),
+      danCell("worth", skill === "pure" ? p.pure ?? null : p.dan, p.side, "worth"),
       h("div", { class: "c date", role: "cell" }, day(when)),
     ];
     if (others) cells.push(h("div", { class: "c why", role: "cell" }, reasonFor(p)));
@@ -99,6 +101,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
   function draw() {
     if (!result) return;
     const mine = (others ? newest : best).filter(fits);
+    if (skill === "pure" && !others) mine.sort((a, b) => b.pure! - a.pure!);
     const inView = mine.filter((p) => counting(p) !== others);
     const nCounts = others ? mine.length - inView.length : inView.length;
     const nOthers = mine.length - nCounts;
@@ -111,7 +114,8 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
     const label = skill ? title(skillName(skill)) + " plays" : "Plays";
     setText(head, shared ? (skill ? `Best ${skillName(skill)} plays` : "Best plays") : others ? `${label} that don't count` : `${label} that count`);
     const info = skill ? [...result.rice.skills, ...result.ln.skills].find((s) => s.id === skill) : null;
-    setText(note, shared ? "A shared result holds only a few of the best plays."
+    setText(note, skill === "pure" ? "The average of your 20 most accurate charts with 200 notes or more, however hard they are. AAA is worth 10, AAAA Epsilon (15) and AAAAA Kappa (20)."
+      : shared ? "A shared result holds only a few of the best plays."
       : others ? "Newest first."
       : info?.floor != null ? `${title(skillName(skill))} is the average of these. A new play worth more than ${info.floor.toFixed(2)} raises it.`
       : info ? "A skill is the average of its 20 best charts, and has a dan from 4 on."

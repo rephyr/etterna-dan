@@ -123,7 +123,7 @@ export interface Actions {
 export type Mount = (root: HTMLElement, actions: Actions) => (state: State) => void;
 
 export const SKILL_NAMES: Record<string, string> = {
-  jack: "Jack", tech: "Tech", speed: "Speed", stamina: "Stamina",
+  jack: "Jack", tech: "Tech", speed: "Speed", stamina: "Stamina", pure: "Pure acc",
   lnhybrid: "Hybrid", lntechnical: "Technical", lnwalls: "Walls", lnspeed: "Speed",
 };
 

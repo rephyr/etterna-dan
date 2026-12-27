@@ -9,7 +9,7 @@ import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
 import { readClean, readOnline, readSpread } from "../web/src/etterna/online.ts";
-import { AAA, clean, cleanResult, spreadOf, worthOf } from "../web/src/calc/clean.ts";
+import { AAA, AAAA, AAAAA, clean, cleanResult, pureOf, spreadOf, worthOf } from "../web/src/calc/clean.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
@@ -237,7 +237,7 @@ test("accuracy dan: best runs of 99%, each chart once, chart and accuracy togeth
   const add = worthOf(0, 0.998, 1000);
   assert.ok(Math.abs(c.dan! - (5 + 6 + 7 + 3 * add + worthOf(8, 0.9996, 1000)) / 4) < 0.01);
   assert.deepEqual([c.aaa, c.aaaa, c.aaaaa, c.top?.song], [5, 1, 0, "song 8"]);
-  assert.deepEqual(c.skills, [null, c.dan, null, null]);
+  assert.deepEqual(c.skills.slice(0, 4), [null, c.dan, null, null]);
   assert.equal(ACCURACY.length, 20);
 });
 
@@ -274,4 +274,17 @@ test("a player's accuracy page has the same dans as the leaderboard, and says wh
   assert.deepEqual(page.grades, { aaa: row.aaa, aaaa: row.aaaa, aaaaa: row.aaaaa });
   assert.equal(page.plays.filter((p) => p.status === "counts").length, 20);
   assert.ok(page.plays.every((p) => p.score.wife >= 0.99));
+  assert.equal(page.rice.skills.at(-1)!.id, "pure");
+});
+
+test("pure accuracy counts the grades alone: AAA 10, AAAA 15, AAAAA 20", () => {
+  assert.equal(pureOf(AAA), 10);
+  assert.ok(Math.abs(pureOf(AAAA) - 15) < 1e-9);
+  assert.ok(pureOf(AAAAA) > 19.9 && pureOf(1) === 20);
+  // the chart's dan makes no difference, a short chart isn't in it
+  const run = (n: number, notes: number) => score({ id: `S${n}`, chart: key(n), wife: 0.997, judges: [notes, 0, 0, 0, 0, 0] });
+  const pure = (runs: ReturnType<typeof run>[], dan: number) => clean(runs, (k) => ({ ...chart(dan, ["jack"]), notes: k === key(5) ? 100 : 1000 })).skills.at(-1);
+  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 3), 10);
+  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 14), 10);
+  assert.equal(pure([1, 2, 3].map((n) => run(n, 1000)).concat(run(5, 100)), 3), null);
 });

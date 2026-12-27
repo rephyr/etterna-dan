@@ -14,7 +14,7 @@ const NOTES = 200;
 export interface Clean {
   /** Difficulty and accuracy together: mean worth of the 20 best clean runs, one a chart; null with fewer than 4 */
   dan: number | null;
-  /** The same for jack, tech, speed and stamina charts alone */
+  /** The same for jack, tech, speed and stamina charts alone, and last the pure accuracy of the 20 most accurate charts */
   skills: (number | null)[];
   /** How many of those 20 are worth a higher dan than their mean */
   over?: number;
@@ -63,6 +63,12 @@ export function worthOf(dan: number, wife: number, notes: number): number {
   return dan;
 }
 
+/**
+ * The dan of an accuracy alone, however hard the chart: AAA is 10, AAAA 15 and AAAAA 20. The grades are the same factor apart
+ * in what is missing from 100%, so it goes evenly between them.
+ */
+export const pureOf = (wife: number) => Math.min(20, Math.max(1, 10 + (5 * Math.log((1 - AAA) / Math.max(1e-9, 1 - wife))) / Math.log((1 - AAA) / (1 - AAAA))));
+
 const charts = (scores: Score[]) => new Set(scores.map((s) => s.chart)).size;
 const notesIn = (s: Score) => s.judges.reduce((a, b) => a + b, 0);
 
@@ -92,7 +98,7 @@ export function clean(scores: Score[], chart: (key: string) => Chart | undefined
   const all = best(rated), top = all[0];
   return {
     dan: mean(all),
-    skills: RICE_SKILLS.map((id) => mean(best(rated.filter((r) => r.skills.includes(id))))),
+    skills: [...RICE_SKILLS.map((id) => mean(best(rated.filter((r) => r.skills.includes(id))))), mean(best(rated.filter((r) => notesIn(r.score) >= NOTES).map((r) => ({ ...r, dan: pureOf(r.score.wife) }))))],
     over: countOver(all.map((r) => r.dan), mean(all)),
     top: top ? { song: top.score.song, rate: top.score.rate, wife: top.score.wife, dan: round(top.dan) } : null,
     aaa: over(AAA), aaaa: over(AAAA), aaaaa: over(AAAAA),
@@ -121,6 +127,12 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
     const { top, dan } = of(list.filter((p) => p.skills.includes(id)));
     return { id, dan, have: top.length, need: BEST, floor: top.length < BEST ? null : top[top.length - 1].dan };
   });
+  // the most accurate run on a chart isn't always the one worth the most
+  const tight = new Map<string, Play>();
+  for (const p of mine) if (p.dan != null && notesIn(p.score) >= NOTES && p.score.wife > (tight.get(p.score.chart)?.score.wife ?? 0)) tight.set(p.score.chart, p);
+  for (const p of tight.values()) p.pure = pureOf(p.score.wife);
+  const pure = [...tight.values()].map((p) => p.pure!).sort((a, b) => b - a).slice(0, BEST);
+  skills.push({ id: "pure", dan: mean(pure.map((dan) => ({ dan }))), have: pure.length, need: BEST, floor: pure.length < BEST ? null : pure[BEST - 1] });
   const all = of(list);
   for (const p of all.top) p.status = "counts";
   const over = (least: number) => charts(runs.filter((s) => s.passed && s.valid && s.wife >= least));

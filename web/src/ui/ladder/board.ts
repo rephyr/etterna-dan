@@ -29,7 +29,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   /** What the accuracy leaderboard can be ranked by, more is better; null when the player has none */
   const BY: [string, (c: NonNullable<Entry["acc"]>) => number | null][] = [
     ["Accuracy dan", (c) => c.dan],
-    ...["Jack", "Tech", "Speed", "Stamina"].map((name, i): [string, (c: NonNullable<Entry["acc"]>) => number | null] => [name, (c) => c.skills[i]]),
+    ...["Jack", "Tech", "Speed", "Stamina", "Pure acc"].map((name, i): [string, (c: NonNullable<Entry["acc"]>) => number | null] => [name, (c) => c.skills[i]]),
     ["UR", (c) => (c.spread?.ms == null ? null : -c.spread.ms)],
     ["AAAs", (c) => (c.aaa ? c.aaaaa * 1e8 + c.aaaa * 1e4 + c.aaa : null)],
   ];
@@ -41,7 +41,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   const filter = h("div", { class: "views", role: "group", "aria-label": "Rank by", hidden: !api.osu }, ...shows);
   const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => measure(!!i) }, text));
   const kind = h("div", { class: "views", role: "group", "aria-label": "Leaderboard of" }, ...kinds);
-  const about = h("p", { class: "about", hidden: true }, "Your 20 best Etterna runs of 99% or more. Harder charts and tighter hits are both worth more. UR is from your 20 most accurate charts, however hard they are.");
+  const about = h("p", { class: "about", hidden: true }, "Your 20 best Etterna runs of 99% or more. Harder charts and tighter hits are both worth more. Pure acc and UR are from your 20 most accurate charts, however hard they are.");
   const order = h("select", { "aria-label": "Rank by", hidden: true }, ...BY.map(([name], i) => h("option", { value: String(i) }, `By ${i ? name : "accuracy dan"}`)));
   order.addEventListener("change", () => { by = Number(order.value); rank(show); });
   function measure(to: boolean) {
@@ -214,7 +214,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     const { ms, have, need } = c.spread ?? { ms: null, have: 0, need: 0 };
     const ur = h("div", { class: "c ur", role: "cell", "data-name": "UR" }, ...(ms == null ? [need > have ? "being measured" : "-"] : [h("strong", {}, (ms * 10).toFixed(1)), h("span", {}, `${ms.toFixed(2)} ms`)]));
     if (ms != null && have < need) ur.title = `${have} of ${need} replays measured`;
-    return [dan(c.dan, "", true), ...BY.slice(1, 5).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; }), ur,
+    return [dan(c.dan, "", true), ...BY.slice(1, 6).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; }), ur,
       h("div", { class: "c grades", role: "cell" }, ...([["AAAAA", c.aaaaa], ["AAAA", c.aaaa], ["AAA", c.aaa]] as const).filter(([, n]) => n).map(([g, n]) => h("span", { class: g }, h("strong", {}, count(n)), ` ${g}`)))];
   }
 
@@ -243,7 +243,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     const list = country === ALL ? listed : listed.filter((p) => (p.country ?? NONE) === country);
     body.classList.toggle("clean", acc);
     body.replaceChildren(...(list.length
-      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", acc ? "Accuracy dan" : "Dan", "Jack", "Tech", "Speed", "Stamina", ...(acc ? ["UR", "AAAs"] : [])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
+      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", acc ? "Accuracy dan" : "Dan", "Jack", "Tech", "Speed", "Stamina", ...(acc ? ["Pure acc", "UR", "AAAs"] : [])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
       : [h("p", { class: "none" }, listed.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
     more.hidden = list.length <= shown;
   }

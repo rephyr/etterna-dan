@@ -29,6 +29,8 @@ export interface Play {
   chartDan: number | null;
   /** The dan this play is worth */
   dan: number | null;
+  /** On an accuracy page: the dan of its accuracy alone, for the most accurate run on each chart */
+  pure?: number;
   /** osu! accuracy at OD 8, 0 to 1 */
   osu: number;
   /** Accuracy a full clear needs, in the same measure */

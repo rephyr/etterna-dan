@@ -259,6 +259,7 @@ body { margin: 0; }
   .ladder-ui .skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ladder-ui .skill { padding: 16px 14px; border-bottom: 1px solid var(--line); }
   .ladder-ui .skill:nth-child(odd) { border-left: 0; }
+  .ladder-ui .skill:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .ladder-ui .skill .dan { font-size: 26px; }
   .ladder-ui .measure, .ladder-ui .filter { width: 100%; }
   .ladder-ui :is(.views, .chips) { width: 100%; }
@@ -297,7 +298,7 @@ body { margin: 0; }
 .ladder-ui .board .said.bad { color: #ffb3b8; }
 .ladder-ui .board .row { align-items: center; padding: 14px 0; grid-template-columns: 36px minmax(230px, 2fr) minmax(170px, 1.3fr) repeat(4, minmax(100px, 1fr)); }
 .ladder-ui .board .row.head { padding: 6px 0; }
-.ladder-ui .board .clean .row { grid-template-columns: 36px minmax(220px, 2fr) minmax(160px, 1.3fr) repeat(4, minmax(88px, 1fr)) 80px 96px; column-gap: 14px; }
+.ladder-ui .board .clean .row { grid-template-columns: 36px minmax(196px, 2fr) minmax(150px, 1.3fr) repeat(5, minmax(78px, 1fr)) 80px 92px; column-gap: 14px; }
 .ladder-ui .board .row:not(.head) .worth b { font-size: 24px; }
 .ladder-ui .who:not(.head *) { display: flex; align-items: center; gap: 18px; }
 .ladder-ui .who .called { min-width: 0; }
