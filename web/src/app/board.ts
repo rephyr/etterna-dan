@@ -1,6 +1,6 @@
 import type { Profile } from "../etterna/xml.ts";
-import { toProfile, type OsuPlayer } from "../osu/scores.ts";
-import type { Actions, Entry } from "../ui/contract.ts";
+import { toProfile, type OsuPlayer, type OsuRating } from "../osu/scores.ts";
+import type { Actions, Connect, Entry } from "../ui/contract.ts";
 
 /** Address of the Worker (board/) that keeps the leaderboard and asks osu! for scores, set when building */
 const URL_ = (import.meta.env.VITE_BOARD as string | undefined)?.replace(/\/$/, "");
@@ -13,13 +13,44 @@ async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
+const PASS = "osu-login";
+const pass = { get: () => { try { return localStorage.getItem(PASS); } catch { return null; } }, set: (v: string | null) => { try { v ? localStorage.setItem(PASS, v) : localStorage.removeItem(PASS); } catch { /* private window */ } } };
+const post = <T>(path: string, body: object) => ask<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+/** Takes the login osu! came back with out of the address. True when there was one. */
+export function takeLogin(): boolean {
+  const m = /^#osu=(.+)$/.exec(location.hash);
+  if (!m) return false;
+  if (m[1] !== "no") pass.set(decodeURIComponent(m[1]));
+  history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+
+const connect: Connect = {
+  account() {
+    try {
+      const { name, until } = JSON.parse(decodeURIComponent(atob(pass.get()!.split(".")[0])));
+      return until > Date.now() ? String(name) : null;
+    } catch { return null; }
+  },
+  login() { location.href = `${URL_}/osu/login?to=${encodeURIComponent(location.origin + location.pathname)}`; },
+  logout: () => pass.set(null),
+  code: (name) => post("/connect/code", { pass: pass.get(), name }),
+  check: (name) => post("/connect/check", { pass: pass.get(), name }),
+  undo: () => post("/connect/undo", { pass: pass.get() }),
+};
+
 export const board: Actions["board"] = URL_ ? {
-  list: () => ask<Entry[]>("/players"),
+  connect: import.meta.env.VITE_OSU ? connect : undefined,
+  list: () => ask<Entry[]>("/players", { cache: "no-cache" }),
   join: (name) => ask<Entry>("/players", { method: "POST", body: JSON.stringify({ name }) }),
 } : undefined;
 
 /** VITE_OSU says the Worker has its osu! key */
-export const readOsu = URL_ && import.meta.env.VITE_OSU ? async (name: string): Promise<Profile> => toProfile(await ask<OsuPlayer>(`/osu?name=${encodeURIComponent(name.trim())}`)) : undefined;
+export const readOsu = URL_ && import.meta.env.VITE_OSU ? async (name: string): Promise<{ profile: Profile; known: OsuRating[] }> => {
+  const player = await ask<OsuPlayer>(`/osu?name=${encodeURIComponent(name.trim())}`);
+  return { profile: toProfile(player), known: player.known ?? [] };
+} : undefined;
 
 /** osu.direct, a public mirror, lets a visitor have 25 charts at once and 120 a minute */
 let ready = 25, since = 0;

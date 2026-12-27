@@ -6,8 +6,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "board.etternadan.com", "custom_domain": true }],
-  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }, { "name": "RATER", "class_name": "Rater" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }, { "tag": "v2", "new_sqlite_classes": ["Rater"] }],
   // Sites that may add players, separated by commas
   "vars": { "SITES": "https://etternadan.com,https://www.etternadan.com,https://rephyr.github.io" }
 }

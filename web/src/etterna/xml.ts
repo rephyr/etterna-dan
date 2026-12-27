@@ -13,6 +13,8 @@ export interface Score {
   valid: boolean;
   /** Played in osu!, so `judges` are osu!'s own, 320 to miss */
   osu?: boolean;
+  /** An osu! song's name without the difficulty */
+  title?: string;
 }
 export interface Profile { name: string; scores: Score[] }
 

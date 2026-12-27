@@ -1,13 +1,29 @@
-// A leaderboard entry from nothing but a name: scores and country come from
-// EtternaOnline and the dan is worked out here, so a visitor can't send a made-up one.
+// Leaderboard entries from nothing but names: scores come from EtternaOnline and
+// osu!, and the dans are worked out here, so a visitor can't send made-up ones.
+import { combine } from "../web/src/calc/combine.ts";
 import { rate } from "../web/src/calc/player.ts";
-import type { Table } from "../web/src/calc/table.ts";
-import { readOnline } from "../web/src/etterna/online.ts";
+import { toRate, type Table } from "../web/src/calc/table.ts";
+import { readOnline, type Online } from "../web/src/etterna/online.ts";
+import { toProfile, type OsuPlayer, type OsuRating } from "../web/src/osu/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
 
-export async function verify(name: string, table: Table): Promise<Entry> {
-  const p = await readOnline(name, true);
+function entryOf(p: Online, table: Table): Entry {
   const r = rate(p.scores, (key) => table.get(key));
   if (r.rice.dan == null) throw new Error(`${p.name} has no dan yet: it takes 4 plays that count, each on a different chart.`);
   return { name: p.name, country: p.country, dan: r.rice.dan, skills: r.rice.skills.map((s) => s.dan), scores: p.scores.length, unknown: r.unknown.length, at: Date.now() };
+}
+
+export const verify = async (name: string, table: Table): Promise<Entry> => entryOf(await readOnline(name, true), table);
+
+/** The entry of a player whose osu! account is connected */
+export async function verifyBoth(name: string, osu: OsuPlayer, known: OsuRating[], table: Table): Promise<Entry> {
+  const p = await readOnline(name, true);
+  const entry = entryOf(p, table);
+  if (!osu.plays.length) return { ...entry, osu: { name: osu.name, dan: null } };
+  const rated = new Map(known.map((k) => [`osu${k[0]}`, k]));
+  const c = combine(p.scores, toProfile(osu).scores, (key) => {
+    const k = rated.get(key);
+    return k ? { notes: k[2], eligible: k[3], at: (r) => (r === k[1] ? toRate(k[4]) : null) } : table.get(key);
+  }, new Map());
+  return { ...entry, osu: { name: osu.name, dan: c.osu }, both: { dan: c.both.rice.dan ?? entry.dan, skills: c.both.rice.skills.map((s) => s.dan) } };
 }

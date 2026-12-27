@@ -3,6 +3,7 @@ import type { Actions, Entry } from "../contract.ts";
 import { count, h, setText } from "./dom.ts";
 import { fullName, tint } from "./scale.ts";
 
+const worth = (p: Entry) => p.both?.dan ?? p.dan;
 const PAGE = 25, ALL = "", NONE = "--";
 /** A dan with more than this share of its scores on unknown charts is marked as rough */
 const ROUGH = 0.2;
@@ -13,7 +14,8 @@ export function countryName(code: string | null): string {
 }
 const saved = { get: () => { try { return localStorage.getItem("country"); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem("country", v); } catch { /* private window */ } } };
 
-export function createBoard(api: NonNullable<Actions["board"]>, open: (name: string) => void) {
+export function createBoard(api: NonNullable<Actions["board"]>, open: (name: string, osuName?: string) => void) {
+  let repaint = () => {};
   let all: Entry[] | null = null, mine: string | undefined, country = saved.get() ?? ALL, chosen = saved.get() != null, shown = PAGE;
 
   const pick = h("select", { "aria-label": "Country" });
@@ -26,7 +28,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (name: str
   const more = h("button", { type: "button", class: "btn", onclick: () => { shown += PAGE * 2; draw(); } }, "Show more");
   const el = h("section", { class: "board", id: "board", "aria-labelledby": "board-h" },
     h("h2", { id: "board-h" }, "Leaderboard"),
-    h("div", { class: "tools" }, pick, form), said, body, more);
+    h("div", { class: "tools" }, pick, form), said, api.connect && connectBox(api.connect), body, more);
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -36,21 +38,88 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (name: str
     setText(said, "Getting the scores and working out the dan. This takes up to half a minute.");
     try {
       const entry = await api.join(name.value);
-      all = [...(all ?? []).filter((p) => p.name !== entry.name), entry].sort((a, b) => b.dan - a.dan);
-      mine = entry.name;
-      country = entry.country ?? NONE;
-      chosen = true;
-      saved.set(country);
-      const place = all.filter((p) => (p.country ?? NONE) === country).findIndex((p) => p.name === entry.name) + 1;
-      shown = Math.max(PAGE, place);
-      setText(said, `${entry.name} is number ${place} in ${entry.country ? countryName(entry.country) : "players without a country"}, with ${fullName(entry.dan, "rc")} (${entry.dan.toFixed(2)}).`);
-      draw();
+      joined(entry);
     } catch (error) {
       said.classList.add("bad");
       setText(said, (error as Error).message);
     }
     add.disabled = false;
   });
+
+  function joined(entry: Entry) {
+    all = [...(all ?? []).filter((p) => p.name !== entry.name), entry].sort((a, b) => worth(b) - worth(a));
+    mine = entry.name;
+    country = entry.country ?? NONE;
+    chosen = true;
+    saved.set(country);
+    const place = all.filter((p) => (p.country ?? NONE) === country).findIndex((p) => p.name === entry.name) + 1;
+    shown = Math.max(PAGE, place);
+    said.classList.remove("bad");
+    setText(said, `${entry.name} is number ${place} in ${entry.country ? countryName(entry.country) : "players without a country"}, with ${fullName(worth(entry), "rc")} (${worth(entry).toFixed(2)}).${entry.osu?.waiting ? " The osu! plays are being rated, which can take a few minutes." : ""}`);
+    draw();
+    watch();
+  }
+
+  /** While osu! plays are being rated, looks for the finished row */
+  let timer = 0, looks = 0;
+  function watch() {
+    clearTimeout(timer);
+    if (!all?.find((p) => p.name === mine)?.osu?.waiting) { looks = 0; return; }
+    if (looks++ > 60) return;
+    timer = window.setTimeout(async () => {
+      const list = await api.list().catch(() => null);
+      const me = list?.find((p) => p.name === mine);
+      if (list) { all = list.sort((a, b) => worth(b) - worth(a)); draw(); }
+      if (me && !me.osu?.waiting) joined(me); else watch();
+    }, 10_000);
+  }
+
+  /** Log in with osu!, prove the EtternaOnline account with a code in its bio, done */
+  function connectBox(c: NonNullable<typeof api.connect>) {
+    const box = h("div", { class: "connect" });
+    const told = h("p", { role: "status" });
+    let code: { name: string; code: string } | null = null;
+    const button = (text: string, go: () => unknown, main = false) => {
+      const b = h("button", { type: "button", class: main ? "btn main" : "btn" }, text);
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        told.classList.remove("bad");
+        setText(told, "");
+        try { await go(); } catch (e) { told.classList.add("bad"); setText(told, (e as Error).message); }
+        b.disabled = false;
+      });
+      return b;
+    };
+    const logout = () => button("Log out of osu!", () => { c.logout(); code = null; paint(); });
+    function paint() {
+      const osu = c.account();
+      const linked = osu && all?.find((p) => p.osu?.name === osu);
+      if (!osu) box.replaceChildren(h("p", {}, "Play both games? Connect your osu! account and your row counts both."), button("Log in with osu!", () => c.login()));
+      else if (linked) box.replaceChildren(h("p", {}, `${linked.name} is connected to ${osu} on osu!.`), button("Disconnect", async () => {
+        await c.undo();
+        all = (await api.list()).sort((a, b) => worth(b) - worth(a));
+        draw();
+      }), logout());
+      else if (!code) {
+        const etterna = h("input", { type: "text", maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "Your EtternaOnline name", autocapitalize: "off", spellcheck: "false" });
+        etterna.value = mine ?? "";
+        const get = button("Get a code", async () => { if (!etterna.value.trim()) return; code = await c.code(etterna.value); paint(); });
+        etterna.addEventListener("keydown", (e) => { if (e.key === "Enter") get.click(); });
+        box.replaceChildren(h("p", {}, `Logged in to osu! as ${osu}. Which EtternaOnline account is yours?`), etterna, get, logout());
+      } else {
+        const { name, code: text } = code;
+        const copy = button("Copy the code", async () => { await navigator.clipboard.writeText(text); setText(copy, "Copied"); });
+        box.replaceChildren(
+          h("p", {}, "Put ", h("strong", {}, text), " in the bio of ", h("a", { href: `https://etternaonline.com/users/${encodeURIComponent(name)}`, target: "_blank", rel: "noreferrer" }, `${name} on EtternaOnline`), " and save it. Then press Check. You can take it out again afterwards."),
+          copy, button("Check", async () => { const entry = await c.check(name); code = null; joined(entry); }, true),
+          button("Use another name", () => { code = null; paint(); }));
+      }
+      box.append(told);
+    }
+    repaint = paint;
+    paint();
+    return box;
+  }
 
   function rowOf(p: Entry, place: number) {
     const dan = (v: number | null, label: string, big = false) => {
@@ -64,13 +133,25 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (name: str
     };
     return h("div", { class: p.name === mine ? "row mine" : "row", role: "row" },
       h("div", { class: "c place", role: "cell" }, String(place)),
-      h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p.name) }, p.name)),
+      h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p.name, p.osu?.name) }, p.name), games(p)),
       h("div", { class: "c from", role: "cell" }, countryName(p.country)),
-      dan(p.dan, "", true), ...["Jack", "Tech", "Speed", "Stamina"].map((label, i) => dan(p.skills[i], label)));
+      dan(worth(p), "", true), ...["Jack", "Tech", "Speed", "Stamina"].map((label, i) => dan((p.both?.skills ?? p.skills)[i], label)));
   }
 
+  /** Each game's own dan, for players with both */
+  function games(p: Entry) {
+    if (!p.osu) return null;
+    const alone = (v: number) => `${fullName(v, "rc")} ${v.toFixed(2)}`;
+    return h("span", { class: "both" }, h("span", {}, `Etterna ${alone(p.dan)}`), h("span", {}, p.osu.waiting ? "osu! being rated" : `osu! ${p.osu.dan == null ? "no dan yet" : alone(p.osu.dan)}`));
+  }
+
+  let account: string | undefined;
   function draw() {
     if (!all) return;
+    // redrawn only when the connection changed, so typing in it isn't lost
+    const osu = api.connect?.account();
+    const now = `${osu}/${all.find((p) => osu && p.osu?.name === osu)?.name}`;
+    if (now !== account) { account = now; repaint(); }
     const per = new Map<string, number>();
     for (const p of all) per.set(p.country ?? NONE, (per.get(p.country ?? NONE) ?? 0) + 1);
     if (country !== ALL && !per.has(country)) per.set(country, 0);
@@ -87,7 +168,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (name: str
   }
 
   more.hidden = true;
-  const load = () => api.list().then((list) => { all = list.sort((a, b) => b.dan - a.dan); settle(); draw(); }, (e) => { said.classList.add("bad"); setText(said, e.message); });
+  const load = () => api.list().then((list) => { all = list.sort((a, b) => worth(b) - worth(a)); settle(); draw(); watch(); }, (e) => { said.classList.add("bad"); setText(said, e.message); });
   /** Opens on the player's own country until they choose another */
   function settle() {
     const me = all?.find((p) => p.name === mine);

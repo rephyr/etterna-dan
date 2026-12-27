@@ -43,17 +43,30 @@ async function page(name: string, sort: string, n: number) {
   return p && { user: p.data[0]?.user, last: p.meta.last_page, scores: p.data.flatMap((r) => toScore(r) ?? []) };
 }
 
-/** The player's best few hundred scores. Names there are case-sensitive, so a miss is looked up in the player search. */
+const tidy = (typed: string) => typed.trim().replace(/^.*etternaonline\.com\/users\/([^/?#]+).*$/i, (_, n) => decodeURIComponent(n));
+
+/** Names there are case-sensitive, so a miss is looked up in the player search */
+async function find<T>(typed: string, get: (name: string) => Promise<T | null>): Promise<{ name: string; got: T }> {
+  const name = tidy(typed);
+  const got = await get(name);
+  if (got) return { name, got };
+  const list = await ask<{ data: { username: string }[] }>(`leaderboards/global?limit=50&filter%5Bsearch%5D=${encodeURIComponent(name)}`);
+  const names = list?.data.map((u) => u.username) ?? [];
+  const same = names.find((n) => n.toLowerCase() === name.toLowerCase());
+  const again = same && (await get(same));
+  if (again) return { name: same, got: again };
+  throw new Error(`EtternaOnline has no player called ${name}.${names.length ? ` Close names: ${names.slice(0, 5).join(", ")}.` : ""}`);
+}
+
+/** The player's exact name and what they wrote about themselves */
+export async function readBio(typed: string): Promise<{ name: string; bio: string }> {
+  const { name, got } = await find(typed, (n) => ask<{ data: { username: string; bio: string | null } }>(`users/${encodeURIComponent(n)}`));
+  return { name: got.data.username ?? name, bio: got.data.bio ?? "" };
+}
+
+/** The player's best few hundred scores */
 export async function readOnline(typed: string, oneByOne = false): Promise<Online> {
-  let name = typed.trim().replace(/^.*etternaonline\.com\/users\/([^/?#]+).*$/i, (_, n) => decodeURIComponent(n));
-  let first = await page(name, "overall", 1);
-  if (!first) {
-    const list = await ask<{ data: { username: string }[] }>(`leaderboards/global?limit=50&filter%5Bsearch%5D=${encodeURIComponent(name)}`);
-    const names = list?.data.map((u) => u.username) ?? [];
-    const same = names.find((n) => n.toLowerCase() === name.toLowerCase());
-    if (same) first = await page((name = same), "overall", 1);
-    if (!first) throw new Error(`EtternaOnline has no player called ${name}.${names.length ? ` Close names: ${names.slice(0, 5).join(", ")}.` : ""}`);
-  }
+  const { name, got: first } = await find(typed, (n) => page(n, "overall", 1));
   const last = first.last;
   // MSD rates jack plays low for their dan, so the best chordjack scores are asked for too
   const more = SORTS.flatMap(([sort, pages], i) => (i && last <= SORTS[0][1] ? [] : Array.from({ length: Math.min(pages, last) }, (_, n) => [sort, n + 1] as const))).slice(1);

@@ -61,7 +61,10 @@ class MinaCalc {
     this.memory = (this.old ? e.m : e.memory) as WebAssembly.Memory;
     this.f = { compute: (this.old ? e.o : e.minacalc_compute) as Fn, malloc: (this.old ? e.q : e.malloc) as Fn };
     ((this.old ? e.n : e.__wasm_call_ctors) as Fn)();
-    this.clean = new Uint8Array(this.memory.buffer).slice();
+    const image = new Uint8Array(this.memory.buffer);
+    let used = image.length;
+    while (used && !image[used - 1]) used--;
+    this.clean = image.slice(0, used);
   }
 
   run(keys: number, rate: number, goal: number, masks: Uint8Array, times: Uint8Array, rows: number): Uint8Array {

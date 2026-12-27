@@ -4,14 +4,18 @@ import charts from "../web/public/calc/charts.bin";
 import { gunzip, Table } from "../web/src/calc/table.ts";
 import { compact, type OsuPlayer } from "../web/src/osu/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
-import { verify } from "./verify.ts";
+import { readBio } from "../web/src/etterna/online.ts";
+import { chartFile, Rater } from "./rater.ts";
+import { verify, verifyBoth } from "./verify.ts";
 
-interface Env { BOARD: DurableObjectNamespace<Board>; SITES: string; ADMIN_KEY?: string; /** osu! OAuth client, for its public API */ OSU_ID?: string; OSU_SECRET?: string; /** Another host to ask, for tests */ OSU_HOST?: string }
+export { Rater };
+
+export interface Env { BOARD: DurableObjectNamespace<Board>; RATER: DurableObjectNamespace<Rater>; SITES: string; ADMIN_KEY?: string; /** osu! OAuth client, for its public API */ OSU_ID?: string; OSU_SECRET?: string; /** Another host to ask, for tests */ OSU_HOST?: string }
 type Answer = { status: number; body: unknown };
 
 const MINUTE = 60_000;
 /** EtternaOnline allows 60 requests a minute and a player takes up to 8 */
-const PER_MINUTE = 7, WAITING = 6, PER_VISITOR = 8, FRESH = 5 * MINUTE;
+const PER_MINUTE = 7, WAITING = 6, PER_VISITOR = 20, FRESH = 5 * MINUTE;
 /** osu! asks apps to stay under 60 requests a minute; a player takes 3 */
 const OSU_PER_MINUTE = 15;
 
@@ -28,6 +32,8 @@ export class Board extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS players (name TEXT PRIMARY KEY COLLATE NOCASE, at INTEGER NOT NULL, entry TEXT NOT NULL)");
+    // tries counts the looks at a link whose osu! charts aren't all rated yet; NULL when it's finished
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS links (etterna TEXT PRIMARY KEY COLLATE NOCASE, osu_id INTEGER NOT NULL UNIQUE, osu_name TEXT NOT NULL, tries INTEGER)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS removed (name TEXT PRIMARY KEY COLLATE NOCASE)");
   }
 
@@ -76,16 +82,25 @@ export class Board extends DurableObject<Env> {
     if (this.osuStarted.length >= OSU_PER_MINUTE) return { status: 503, body: { error: "Many players are asking right now. Try again in a minute." } };
     this.osuStarted.push(now);
     try {
-      const user = await this.askOsu(`users/@${encodeURIComponent(name)}/mania`);
-      if (!user) return { status: 404, body: { error: `osu! has no player called ${name}.` } };
-      const pages = await Promise.all([0, 100].map((offset) => this.askOsu(`users/${user.id}/scores/best?mode=mania&limit=100&offset=${offset}`)));
-      const player: OsuPlayer = { name: user.username, country: user.country_code ?? null, plays: compact(pages.flatMap((p) => p ?? [])) };
+      const player = await this.best(`@${encodeURIComponent(name)}`);
+      if (!player) return { status: 404, body: { error: `osu! has no player called ${name}.` } };
+      player.known = (await this.env.RATER.get(this.env.RATER.idFromName("rater")).ratings(player.plays.map((p) => [p[0], p[4]]))).known;
       this.osuKept.set(id, { at: now, player });
       return { status: 200, body: player };
     } catch (error) {
       console.error(error);
       return { status: 502, body: { error: "osu! didn't answer. Try again in a minute." } };
     }
+  }
+
+  /** An osu! player's 4K plays in their top 200, by id or by "@name" */
+  private async best(who: number): Promise<OsuPlayer>;
+  private async best(who: string): Promise<OsuPlayer | null>;
+  private async best(who: number | string): Promise<OsuPlayer | null> {
+    const user = await this.askOsu(`users/${who}/mania`);
+    if (!user) { if (typeof who === "number") throw new Error(`osu! has no player ${who}`); return null; }
+    const pages = await Promise.all([0, 100].map((offset) => this.askOsu(`users/${user.id}/scores/best?mode=mania&limit=100&offset=${offset}`)));
+    return { id: user.id, name: user.username, country: user.country_code ?? null, plays: compact(pages.flatMap((p) => p ?? [])) };
   }
 
   private async askOsu(path: string): Promise<any> {
@@ -107,14 +122,155 @@ export class Board extends DurableObject<Env> {
     const table = await (this.table ??= gunzip(new Blob([charts])).then((b) => new Table(b)));
     const entry = await verify(name, table);
     if (this.ctx.storage.sql.exec("SELECT 1 FROM removed WHERE name = ?", entry.name).toArray().length) throw new Error(`${entry.name} was removed from the leaderboard.`);
-    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO players (name, at, entry) VALUES (?, ?, ?)", entry.name, entry.at, JSON.stringify(entry));
+    const link = this.ctx.storage.sql.exec("SELECT osu_name FROM links WHERE etterna = ?", entry.name).toArray()[0];
+    if (link) {
+      // keep showing the last combined dan until the new one is ready
+      const old = this.ctx.storage.sql.exec("SELECT entry FROM players WHERE name = ?", entry.name).toArray()[0];
+      const before: Entry | null = old ? JSON.parse(old.entry as string) : null;
+      entry.both = before?.both;
+      entry.osu = { name: link.osu_name as string, dan: before?.osu?.dan ?? null, waiting: true };
+      this.ctx.storage.sql.exec("UPDATE links SET tries = 0 WHERE etterna = ?", entry.name);
+      await this.ctx.storage.setAlarm(Date.now() + 1000);
+    }
+    this.save(entry);
     return entry;
+  }
+
+  private save(entry: Entry) {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO players (name, at, entry) VALUES (?, ?, ?)", entry.name, entry.at, JSON.stringify(entry));
+  }
+
+  /** Finishes connected players: asks for their osu! plays, waits until the charts are rated, then puts both games together */
+  async alarm() {
+    const sql = this.ctx.storage.sql;
+    const link = sql.exec("SELECT etterna, osu_id, tries FROM links WHERE tries IS NOT NULL ORDER BY tries LIMIT 1").toArray()[0] as { etterna: string; osu_id: number; tries: number } | undefined;
+    if (!link) return;
+    let wait = 10_000;
+    try {
+      const osu = await this.best(link.osu_id);
+      const { known, missing } = await this.env.RATER.get(this.env.RATER.idFromName("rater")).ratings(osu.plays.map((p) => [p[0], p[4]]));
+      if (missing && link.tries < 60) sql.exec("UPDATE links SET tries = tries + 1 WHERE etterna = ?", link.etterna);
+      else {
+        const table = await (this.table ??= gunzip(new Blob([charts])).then((b) => new Table(b)));
+        const entry = await verifyBoth(link.etterna, osu, known, table);
+        // it may have been disconnected or taken off the board while this ran
+        if (sql.exec("SELECT 1 FROM links WHERE etterna = ? AND osu_id = ?", link.etterna, link.osu_id).toArray().length) {
+          this.save(entry);
+          sql.exec("UPDATE links SET tries = NULL, osu_name = ? WHERE etterna = ?", osu.name, link.etterna);
+        }
+        wait = 1000;
+      }
+    } catch (error) {
+      console.error(String(error));
+      // give up after a while; the player can add their name again
+      sql.exec("UPDATE links SET tries = CASE WHEN tries > 30 THEN NULL ELSE tries + 5 END WHERE etterna = ?", link.etterna);
+      const row = link.tries > 30 && sql.exec("SELECT entry FROM players WHERE name = ?", link.etterna).toArray()[0];
+      if (row) { const entry = JSON.parse(row.entry as string) as Entry; if (entry.osu) entry.osu.waiting = false; this.save(entry); }
+      wait = 30_000;
+    }
+    if (sql.exec("SELECT 1 FROM links WHERE tries IS NOT NULL LIMIT 1").toArray().length) await this.ctx.storage.setAlarm(Date.now() + wait);
+  }
+
+  // Accounts. Logging in with osu! gives the browser a signed note saying which osu! account it is.
+  // The same key makes the code a player puts in their EtternaOnline bio, so nothing has to be kept.
+
+  private async sign(text: string): Promise<string> {
+    let secret = await this.ctx.storage.get<string>("key");
+    if (!secret) await this.ctx.storage.put("key", (secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("")));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  private async whoIs(pass: unknown): Promise<{ id: number; name: string } | null> {
+    const [body, mark, rest] = typeof pass === "string" && pass.length < 1000 ? pass.split(".") : [];
+    if (!body || !mark || rest !== undefined) return null;
+    const good = await this.sign(`pass:${body}`);
+    let off = good.length ^ mark.length;
+    for (let i = 0; i < good.length; i++) off |= good.charCodeAt(i) ^ mark.charCodeAt(i);
+    if (off) return null;
+    const { id, name, until } = JSON.parse(decodeURIComponent(atob(body)));
+    return until > Date.now() ? { id, name } : null;
+  }
+
+  /** Turns the code osu! sent back after a login into a pass; the osu! token itself is thrown away */
+  async login(code: string, callback: string): Promise<string | null> {
+    const host = this.env.OSU_HOST ?? "https://osu.ppy.sh";
+    const r = await fetch(`${host}/oauth/token`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_id: Number(this.env.OSU_ID), client_secret: this.env.OSU_SECRET, code, grant_type: "authorization_code", redirect_uri: callback }) });
+    if (!r.ok) { console.error(`osu! login: ${r.status}`); return null; }
+    const { access_token } = (await r.json()) as { access_token: string };
+    const me = await fetch(`${host}/api/v2/me/mania`, { headers: { authorization: `Bearer ${access_token}`, accept: "application/json" } });
+    if (!me.ok) return null;
+    const { id, username } = (await me.json()) as { id: number; username: string };
+    const body = btoa(encodeURIComponent(JSON.stringify({ id, name: username, until: Date.now() + 30 * 86400_000 })));
+    return `${body}.${await this.sign(`pass:${body}`)}`;
+  }
+
+  /** step "code": what to put in the bio. "check": look for it there and connect. "undo": disconnect. */
+  async pair(step: string, pass: unknown, name: string, visitor: string): Promise<Answer> {
+    const me = await this.whoIs(pass);
+    if (!me) return { status: 401, body: { error: "Log in with osu! again." } };
+    const sql = this.ctx.storage.sql;
+    if (step === "undo") {
+      const link = sql.exec("SELECT etterna FROM links WHERE osu_id = ?", me.id).toArray()[0];
+      sql.exec("DELETE FROM links WHERE osu_id = ?", me.id);
+      if (link) this.forgetOsu(link.etterna as string);
+      return { status: 200, body: { ok: true } };
+    }
+    if (this.tooMany(visitor)) return { status: 429, body: { error: "That's a lot of tries. Try again in ten minutes." } };
+    try {
+      const player = await readBio(name);
+      const code = `dan-${(await this.sign(`bio:${me.id}:${player.name}`)).slice(0, 10)}`;
+      if (step === "code") return { status: 200, body: { name: player.name, code } };
+      if (!player.bio.includes(code)) return { status: 422, body: { error: `The code isn't in ${player.name}'s bio yet. Save the bio and try again.` } };
+      // one Etterna account and one osu! account at most: the newest proof counts
+      const old = sql.exec("SELECT etterna FROM links WHERE osu_id = ? AND etterna != ?", me.id, player.name).toArray()[0];
+      sql.exec("DELETE FROM links WHERE osu_id = ? OR etterna = ?", me.id, player.name);
+      if (old) this.forgetOsu(old.etterna as string);
+      sql.exec("INSERT INTO links (etterna, osu_id, osu_name, tries) VALUES (?, ?, ?, 0)", player.name, me.id, me.name);
+      sql.exec("UPDATE players SET at = 0 WHERE name = ?", player.name); // so that adding works it out again
+      return this.join(player.name, visitor);
+    } catch (error) { return { status: 422, body: { error: (error as Error).message } }; }
+  }
+
+  private forgetOsu(etterna: string) {
+    const row = this.ctx.storage.sql.exec("SELECT entry FROM players WHERE name = ?", etterna).toArray()[0];
+    if (!row) return;
+    const { osu, both, ...entry } = JSON.parse(row.entry as string) as Entry;
+    this.save(entry);
   }
 
   remove(name: string) {
     this.ctx.storage.sql.exec("DELETE FROM players WHERE name = ?", name);
+    this.ctx.storage.sql.exec("DELETE FROM links WHERE etterna = ?", name);
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO removed (name) VALUES (?)", name);
   }
+}
+
+/**
+ * /osu/login?to=<page on one of our sites> sends the visitor to osu!, which sends them back here with a code.
+ * The cookie makes sure the login that comes back is the one this browser started.
+ */
+async function login(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const here = `${url.origin}/osu/login`;
+  const go = (to: string, cookie: string) => new Response(null, { status: 302, headers: { location: to, "set-cookie": `login=${cookie}; Path=/osu/login; HttpOnly; Secure; SameSite=Lax`, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+  const page = (text: string | null): URL | null => {
+    try { const u = new URL(text ?? ""); u.hash = ""; return env.SITES.split(",").includes(u.origin) ? u : null; } catch { return null; }
+  };
+  const start = page(url.searchParams.get("to"));
+  if (start && env.OSU_ID) {
+    const state = crypto.randomUUID();
+    const to = new URL(`${env.OSU_HOST ?? "https://osu.ppy.sh"}/oauth/authorize`);
+    to.search = new URLSearchParams({ client_id: env.OSU_ID, redirect_uri: here, response_type: "code", scope: "identify", state }).toString();
+    return go(to.href, `${state}~${encodeURIComponent(start.href)}; Max-Age=600`);
+  }
+  const [state, back] = /(?:^|; )login=([^;]+)/.exec(request.headers.get("cookie") ?? "")?.[1].split("~") ?? [];
+  const to = page(back ? decodeURIComponent(back) : null);
+  if (!to || !state || state !== url.searchParams.get("state")) return new Response("This login is too old. Go back to Etterna Dan and try again.", { status: 400 });
+  const code = url.searchParams.get("code");
+  const pass = code && (await env.BOARD.get(env.BOARD.idFromName("board")).login(code, here));
+  to.hash = pass ? `osu=${encodeURIComponent(pass)}` : "osu=no";
+  return go(to.href, "; Max-Age=0");
 }
 
 export default {
@@ -125,11 +281,22 @@ export default {
     const headers: Record<string, string> = { "access-control-allow-origin": allowed ? origin : env.SITES.split(",")[0], vary: "origin", "x-content-type-options": "nosniff" };
     const send = (status: number, body: unknown, more = {}) => Response.json(body, { status, headers: { ...headers, ...more } });
     const visitor = request.headers.get("cf-connecting-ip") ?? "";
+    if (pathname === "/osu/login") return login(request, env);
+    if (/^\/connect\/(code|check|undo)$/.test(pathname) && request.method === "POST") {
+      if (!allowed) return send(403, { error: "This is for the Etterna Dan site." });
+      const text = await request.text();
+      let ask: { pass?: unknown; name?: unknown } | null = null;
+      try { ask = text.length < 2000 ? JSON.parse(text) : null; } catch { /* answered below */ }
+      const name = typeof ask?.name === "string" ? ask.name.trim() : "";
+      if (!ask || name.length > 80 || (!name && pathname !== "/connect/undo")) return send(400, { error: "Type an EtternaOnline name." });
+      const { status, body } = await env.BOARD.get(env.BOARD.idFromName("board")).pair(pathname.slice(9), ask.pass, name, visitor);
+      return send(status, body);
+    }
     if (pathname.startsWith("/osu")) {
       if (!allowed || request.method !== "GET") return send(403, { error: "This is for the Etterna Dan site." });
       const chart = /^\/osu\/chart\/(\d{1,9})$/.exec(pathname)?.[1];
       if (chart) {
-        const r = await fetch(`https://osu.ppy.sh/osu/${chart}`, { headers: { "user-agent": "etterna-dan" }, cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 30 * 86400, "300-599": 0 } } });
+        const r = await chartFile(chart);
         if (!r.ok) return send(502, { error: "osu! didn't give the chart." });
         return new Response(r.body, { headers: { ...headers, "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=2592000" } });
       }

@@ -18,6 +18,8 @@ export interface View {
   shared: boolean;
   /** The scores are from osu! */
   osu?: boolean;
+  /** Set when osu! plays are counted together with Etterna's: the dan each game gives alone */
+  games?: { osuName: string; etterna: number | null; osu: number | null };
   /** The EtternaOnline name the scores came from */
   online?: string;
   /** Something the visitor just opened didn't work; the result stays as it was */
@@ -26,7 +28,7 @@ export interface View {
 
 export type State =
   | { kind: "start"; error?: string }
-  | { kind: "reading"; /** Player being fetched, and from where */ online?: string; from?: "EtternaOnline" | "osu!" }
+  | { kind: "reading"; /** Player being fetched, and from where */ online?: string; from?: "EtternaOnline" | "osu!" | "EtternaOnline and osu!" }
   /** An Etterna folder with several profiles: the visitor picks one with pickProfile */
   | { kind: "choose"; profiles: { name: string; scores: number; last: string }[] }
   | { kind: "result"; view: View };
@@ -44,15 +46,38 @@ export interface Entry {
   unknown: number;
   /** When it was worked out, in ms */
   at: number;
+  /** The connected osu! account; `waiting` while its charts are being rated */
+  osu?: { name: string; dan: number | null; waiting?: boolean };
+  /** From the plays of both games together; `dan` and `skills` above are Etterna's */
+  both?: { dan: number; skills: (number | null)[] };
+}
+
+/** Connecting an osu! account to a player on the leaderboard */
+export interface Connect {
+  /** The osu! name this browser is logged in as */
+  account(): string | null;
+  /** Leaves the page for osu!'s login, which comes back to it */
+  login(): void;
+  logout(): void;
+  /** What to put in the EtternaOnline bio */
+  code(name: string): Promise<{ name: string; code: string }>;
+  /** Looks for the code in the bio and connects the two */
+  check(name: string): Promise<Entry>;
+  undo(): Promise<void>;
 }
 
 export interface Actions {
   /** The leaderboard; missing when the site is built without one */
-  board?: { list(): Promise<Entry[]>; join(name: string): Promise<Entry> };
+  board?: { list(): Promise<Entry[]>; join(name: string): Promise<Entry>; connect?: Connect };
   /** Fetches a player's scores from EtternaOnline */
   openName(name: string): void;
   /** Fetches a player's best 200 plays from osu!; missing when the site is built without its server */
   openOsu?(name: string): void;
+  /** Both of a player's accounts, as one result */
+  openBoth?(name: string, osuName: string): void;
+  /** Adds a player's osu! plays to the Etterna result on the page; rejects with what went wrong */
+  addOsu?(name: string): Promise<void>;
+  removeOsu?(): void;
   /** An Etterna.xml from an <input type=file> */
   openFile(file: File): void;
   /** Pass the drop event's dataTransfer straight on: Etterna.xml, or the Etterna, Save or Songs folder */

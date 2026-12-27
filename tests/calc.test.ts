@@ -9,6 +9,7 @@ import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
 import { readOnline } from "../web/src/etterna/online.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
+import { combine } from "../web/src/calc/combine.ts";
 import { compact, toProfile } from "../web/src/osu/scores.ts";
 import { engine } from "../tools/node-engine.ts";
 
@@ -154,12 +155,26 @@ test("osu! plays: 4K mania only, rates from mods, changed charts don't count", a
     play(4, [{ acronym: "EZ" }]), play(5, [], { beatmap: { id: 5, cs: 7, version: "7K", mode: "mania" } }), play(6, [], { beatmap: { id: 6, cs: 4, version: "x", mode: "osu", convert: true } }),
   ]);
   assert.deepEqual(list.map((p) => [p[0], p[4], p[7]]), [[1, 150, 0], [2, 75, 0], [3, 120, 0], [4, 100, 1]]);
-  const { scores } = toProfile({ name: "e", country: "FI", plays: list });
+  const { scores } = toProfile({ name: "e", plays: list });
   assert.equal(scores[0].when, "2024-01-08 17:31:56");
   assert.ok(Math.abs(osuAccuracy(scores[0].judges).stable - (300 * 950 + 6000 + 1000 + 250) / 300000) < 1e-12);
   const r = rate(scores, () => chart(10), new Map(scores.map((s) => [s.id, osuAccuracy(s.judges)])));
   assert.deepEqual(r.plays.map((p) => p.status), ["counts", "counts", "counts", "invalid"]);
   const back = (await unpack(await pack("e", rate([1, 2, 3, 4].map((i) => ({ ...scores[0], id: `${i}`, chart: `${i}` })), () => chart(10)))))!;
   assert.equal(back.result.plays[0].score.osu, true);
-  assert.throws(() => toProfile({ name: "e", country: null, plays: [] }), /no 4K plays/);
+  assert.throws(() => toProfile({ name: "e", plays: [] }), /no 4K plays/);
+});
+
+test("both games together: a chart played in both counts once, other games' charts add up", () => {
+  const osu = toProfile({ name: "e", plays: Array.from({ length: 6 }, (_, i) => [i + 1, `Song ${i}`, "[4K] X", "A", 150, "2024-01-01T00:00:00Z", [970, 30, 0, 0, 0, 0], 0] as never) }).scores;
+  const etterna = Array.from({ length: 5 }, (_, i) => score({ id: `S${i}`, chart: key(i), song: `song ${i} (Cut Ver.)`, rate: 150 }));
+  const of = (dan: number, notes = 1000): Chart => ({ ...chart(dan), notes });
+  // song 0 is the same chart; song 1 has other notes and song 2 another dan, so they are different ones
+  const charts = new Map<string, Chart>([...etterna.map((s, i): [string, Chart] => [s.chart, of(10)]), ["osu1", of(10.2)], ["osu2", of(10, 700)], ["osu3", of(12)], ["osu4", of(5)], ["osu5", of(5)], ["osu6", of(12)]]);
+  const c = combine(etterna, osu, (k) => charts.get(k), new Map());
+  const by = Object.fromEntries(c.both.plays.map((p) => [p.score.id, p.status]));
+  assert.equal([by.S0, by["osu1-150"]].filter((s) => s === "repeat").length, 1);
+  assert.equal(c.both.plays.filter((p) => p.status === "repeat").length, 1);
+  assert.equal(c.both.rice.skills.find((s) => s.id === "tech")!.have, 10);
+  assert.ok(c.etterna! > 9 && c.osu! > 9);
 });

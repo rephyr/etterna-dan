@@ -121,12 +121,12 @@ function ladder(side: Side, clears: Play[]): Ladder {
   return { side, skills, dan: side === "rc" && rated.length >= 2 ? Math.round(mean(rated) * 100) / 100 : all.dan };
 }
 
-export function rate(scores: Score[], chart: (key: string) => Chart | undefined, exact: Map<string, OsuAccuracy> = new Map()): Result {
+export function rate(scores: Score[], chart: (key: string) => Chart | undefined, exact: Map<string, OsuAccuracy> = new Map(), /** Charts that are really another one, so both count once */ same: Map<string, string> = new Map()): Result {
   const plays = scores.map((s) => judge(s, chart(s.chart), exact.get(s.id)));
   const best = new Map<string, Play>();
   for (const p of plays) {
     if (p.dan == null) continue;
-    const slot = `${p.side}${p.score.chart}`;
+    const slot = `${p.side}${same.get(p.score.chart) ?? p.score.chart}`;
     const other = best.get(slot);
     if (!other || p.dan > other.dan!) {
       if (other) other.status = "repeat";

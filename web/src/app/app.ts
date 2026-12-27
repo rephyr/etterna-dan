@@ -1,4 +1,5 @@
-import { accuracyFromReplay, osuAccuracy, type OsuAccuracy } from "../calc/accuracy.ts";
+import { accuracyFromReplay, type OsuAccuracy } from "../calc/accuracy.ts";
+import { combine, exactOsu, type Combined } from "../calc/combine.ts";
 import { history, rate, type Chart, type Day, type Result } from "../calc/player.ts";
 import { Pool } from "../calc/pool.ts";
 import { gunzip, RATES, Table, toRate, type RateRow } from "../calc/table.ts";
@@ -6,7 +7,7 @@ import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } fr
 import { readOnline } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import type { Actions, Mount, State } from "../ui/contract.ts";
-import { board, readOsu, osuChart } from "./board.ts";
+import { board, readOsu, osuChart, takeLogin } from "./board.ts";
 import { drop, keep, recall } from "./memory.ts";
 import { pack, unpack } from "./share.ts";
 
@@ -15,7 +16,7 @@ const BASE = import.meta.env.BASE_URL;
 const REPLAYS = 400;
 
 interface Extra { notes: number; eligible: boolean; rates: Map<number, RateRow> }
-interface Kept { /** EtternaOnline name and when it was fetched */ online?: { name: string; at: number; osu?: boolean }; profiles: Profile[]; at: number; exact: [string, OsuAccuracy][]; extra: [string, Extra][] }
+interface Kept { /** EtternaOnline name and when it was fetched */ online?: { name: string; at: number; osu?: boolean }; /** osu! plays counted together with the Etterna ones */ added?: Profile; profiles: Profile[]; at: number; exact: [string, OsuAccuracy][]; extra: [string, Extra][] }
 
 export function start(root: HTMLElement, mount: Mount) {
   let table: Table | null = null;
@@ -35,6 +36,8 @@ export function start(root: HTMLElement, mount: Mount) {
   let found: Found | null = null;
   let pool: Promise<Pool> | null = null;
   let online: Kept["online"];
+  let added: Profile | undefined;
+  let games: Combined | null = null;
   let choosing = false;
   let opening = 0; // only the newest thing opened may show
   let problem: string | undefined;
@@ -51,17 +54,20 @@ export function start(root: HTMLElement, mount: Mount) {
   const fail = (error: string) => (result ? alertLine(error) : show({ kind: "start", error }));
   const alertLine = (error: string) => { problem = error; render(); };
   const compute = () => {
-    result = rate(profiles[at].scores, chart, exact);
+    games = added ? combine(profiles[at].scores, added.scores, chart, exact) : null;
+    result = games?.both ?? rate(profiles[at].scores, chart, exact);
     days = history(result);
   };
   const render = () => {
     if (!result) return show({ kind: "start" });
     show({ kind: "result", view: {
       name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result, days, progress,
-      needsSongs: result.unknown.length > 0 && !found?.songs && !online?.osu, shared: false, error: problem, osu: online?.osu, online: online?.osu ? undefined : online?.name,
+      needsSongs: result.unknown.some((s) => !s.osu) && !found?.songs,
+      games: games && added ? { osuName: added.name, etterna: games.etterna, osu: games.osu } : undefined,
+      shared: false, error: problem, osu: online?.osu, online: online?.osu ? undefined : online?.name,
     } });
   };
-  const remember = () => keep({ online, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
+  const remember = () => keep({ online, added, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
 
   async function begin() {
     problem = undefined;
@@ -69,7 +75,7 @@ export function start(root: HTMLElement, mount: Mount) {
     progress = null;
     compute();
     render();
-    if (online?.osu) await rateOsu(mine);
+    if (online?.osu || added) await rateOsu(mine);
     if (found?.replays) await readReplays(mine, found.replays);
     if (mine === run && found?.songs) await rateSongs(mine, found.songs);
     if (mine !== run) return;
@@ -79,7 +85,7 @@ export function start(root: HTMLElement, mount: Mount) {
   }
 
   async function readReplays(mine: number, replay: NonNullable<Found["replays"]>) {
-    const list = result!.plays.filter((p) => p.dan != null && !p.exact).sort((a, b) => b.dan! - a.dan!).slice(0, REPLAYS).map((p) => p.score);
+    const list = result!.plays.filter((p) => p.dan != null && !p.exact && !p.score.osu).sort((a, b) => b.dan! - a.dan!).slice(0, REPLAYS).map((p) => p.score);
     let got = 0;
     const next = async () => {
       for (let s; mine === run && (s = list.pop()); ) {
@@ -92,10 +98,21 @@ export function start(root: HTMLElement, mount: Mount) {
     if (mine === run && got) { compute(); render(); }
   }
 
+  /** Adds rates to what is known about a chart that isn't in the table */
+  function know(key: string, notes: number, eligible: boolean, rates: [number, RateRow][]) {
+    extra.set(key, { notes, eligible, rates: new Map([...(extra.get(key)?.rates ?? []), ...rates]) });
+  }
+
+  /** An osu! player's plays; what the server knows about their charts saves downloading them */
+  async function getOsu(name: string): Promise<{ profile: Profile; learn: () => void }> {
+    const { profile, known } = await readOsu!(name);
+    return { profile, learn: () => { for (const [map, r, notes, eligible, row] of known) know(`osu${map}`, notes, eligible, [[r, row]]); } };
+  }
+
   /** osu! charts aren't in the table: each is downloaded and rated here */
   async function rateOsu(mine: number) {
     const want = new Map<string, number[]>();
-    for (const s of result!.unknown) want.set(s.chart, [...new Set([...(want.get(s.chart) ?? []), s.rate])]);
+    for (const s of added?.scores ?? profiles[at].scores) if (s.valid && !extra.get(s.chart)?.rates.has(s.rate)) want.set(s.chart, [...new Set([...(want.get(s.chart) ?? []), s.rate])]);
     if (!want.size) return;
     progress = { done: 0, total: want.size };
     render();
@@ -109,7 +126,7 @@ export function start(root: HTMLElement, mount: Mount) {
           const file = await osuChart(key, mirrorFirst).catch(() => null);
           const [chart] = file ? await p.run(file, new Map([[key, rates]]), key) : [];
           if (mine !== run) return;
-          if (chart) extra.set(key, { notes: chart.row.notes, eligible: chart.row.eligible, rates: new Map(rates.map((r, i) => [r, chart.row.rates[i]])) });
+          if (chart) know(key, chart.row.notes, chart.row.eligible, rates.map((r, i) => [r, chart.row.rates[i]]));
           progress = { done: progress!.done + 1, total: want.size };
           if (performance.now() - last > 700) { compute(); render(); last = performance.now(); }
         }
@@ -122,14 +139,15 @@ export function start(root: HTMLElement, mount: Mount) {
     if (mine !== run) return;
     progress = null;
     compute();
-    if (result!.unknown.length) problem = `${result!.unknown.length} charts couldn't be downloaded. Start over to try them again.`;
+    const lost = [...want].filter(([key]) => !extra.has(key)).length;
+    if (lost) problem = `${lost === 1 ? "1 osu! chart" : `${lost} osu! charts`} couldn't be downloaded. Start over to try again.`;
     render();
   }
 
   async function rateSongs(mine: number, songs: NonNullable<Found["songs"]>) {
     const packs = new Map<string, Map<string, number[]>>();
     for (const s of result!.unknown) {
-      if (!RATES.includes(s.rate)) continue;
+      if (s.osu || !RATES.includes(s.rate)) continue;
       const name = s.pack.toLowerCase();
       if (!packs.has(name)) packs.set(name, new Map());
       const want = packs.get(name)!;
@@ -193,21 +211,24 @@ export function start(root: HTMLElement, mount: Mount) {
     });
   }
 
-  async function take(get: () => Promise<Profile[]>, name?: string, osu?: boolean) {
+  async function take(get: () => Promise<Profile[]>, name?: string, osu?: string) {
     choosing = false;
     const mine = ++opening;
     const before = result;
-    show({ kind: "reading", online: name, from: osu ? "osu!" : "EtternaOnline" });
+    show({ kind: "reading", online: name ?? osu, from: name && osu ? "EtternaOnline and osu!" : osu ? "osu!" : "EtternaOnline" });
     try {
       await loading;
-      const list = await get();
+      const [got, theirs] = await Promise.all([get(), osu ? getOsu(osu) : undefined]);
+      const list = name || !theirs ? got : [theirs.profile];
       if (mine !== opening) return;
       profiles = list;
       exact = new Map();
-      online = name ? { name: list[0].name, at: Date.now(), osu } : undefined;
-      if (osu) exact = new Map(list[0].scores.map((s) => [s.id, osuAccuracy(s.judges)]));
+      online = name || osu ? { name: list[0].name, at: Date.now(), osu: !name } : undefined;
+      added = name ? theirs?.profile : undefined;
+      if (!name && osu) exact = new Map(exactOsu(list[0].scores));
       at = 0;
       extra = new Map();
+      theirs?.learn();
       if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
       if (list.length > 1) {
         run++; // stops background work for the old profile
@@ -240,7 +261,18 @@ export function start(root: HTMLElement, mount: Mount) {
 
   const actions: Actions = {
     board,
-    openOsu: readOsu && ((name) => { found = null; void take(async () => [await readOsu!(name)], name.trim(), true); }),
+    openOsu: readOsu && ((name) => { found = null; void take(async () => [], undefined, name.trim()); }),
+    openBoth: readOsu && ((name, osuName) => { found = null; void take(async () => [await readOnline(name)], name.trim(), osuName.trim()); }),
+    addOsu: readOsu && (async (name) => {
+      const mine = opening;
+      const { profile, learn } = await getOsu(name);
+      if (mine !== opening || !result) return;
+      added = profile;
+      learn();
+      remember();
+      void begin();
+    }),
+    removeOsu() { added = undefined; remember(); void begin(); },
     openName(name) { found = null; void take(async () => [await readOnline(name)], name.trim()); },
     openFile(file) { found = null; void read([file]); },
     openDrop(data) {
@@ -281,7 +313,7 @@ export function start(root: HTMLElement, mount: Mount) {
       run++;
       opening++;
       choosing = false;
-      online = undefined;
+      online = added = undefined;
       profiles = [];
       result = null;
       found = null;
@@ -298,7 +330,7 @@ export function start(root: HTMLElement, mount: Mount) {
     if (kept?.profiles?.length && !result) {
       try {
         await loading;
-        ({ profiles, at, online } = kept);
+        ({ profiles, at, online, added } = kept);
         exact = new Map(kept.exact);
         extra = new Map(kept.extra);
         compute();
@@ -312,15 +344,19 @@ export function start(root: HTMLElement, mount: Mount) {
   async function refresh({ name, osu }: NonNullable<Kept["online"]>) {
     const mine = opening;
     if (osu && !readOsu) return;
-    const p = await (osu ? readOsu!(name) : readOnline(name)).catch(() => null);
+    const who = osu ? name : readOsu && added?.name;
+    const [p, theirs] = await Promise.all([osu ? undefined : readOnline(name), who ? getOsu(who) : undefined]).then(([e, o]) => [e ?? o?.profile, o] as const, () => []);
     if (!p || mine !== opening || location.hash) return;
+    if (theirs && !osu) added = theirs.profile;
+    theirs?.learn();
     profiles = [p];
     online = { name: p.name, at: Date.now(), osu };
-    if (osu) exact = new Map(p.scores.map((s) => [s.id, osuAccuracy(s.judges)]));
+    if (osu) exact = new Map(exactOsu(p.scores));
     await begin();
   }
 
   async function fromHash() {
+    if (takeLogin()) loggedIn = true;
     const m = /^#r=([\w-]+)$/.exec(location.hash);
     if (!m) return own();
     const s = await unpack(m[1]);
@@ -328,7 +364,9 @@ export function start(root: HTMLElement, mount: Mount) {
     show({ kind: "result", view: { name: s.name, profiles: [s.name], profile: 0, result: s.result, days: [], progress: null, needsSongs: false, shared: true } });
   }
 
+  let loggedIn = false;
+  if (takeLogin()) loggedIn = true; // before the page draws, so it knows the account
   const update = mount(root, actions);
   addEventListener("hashchange", () => void fromHash());
-  void fromHash();
+  void fromHash().then(() => { if (loggedIn) requestAnimationFrame(() => document.getElementById("board")?.scrollIntoView()); });
 }

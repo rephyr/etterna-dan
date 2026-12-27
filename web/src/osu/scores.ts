@@ -1,10 +1,13 @@
 // osu!mania plays in the shape the rest of the site uses.
 import type { Judges } from "../calc/accuracy.ts";
+import type { RateRow } from "../calc/table.ts";
 import type { Profile, Score } from "../etterna/xml.ts";
 
 /** One play as the Worker passes it on: beatmap, title, difficulty, artist, rate in percent, when, 320 to miss, 1 when a mod changes the play */
 export type OsuPlay = [number, string, string, string, number, string, Judges, 0 | 1];
-export interface OsuPlayer { name: string; country: string | null; plays: OsuPlay[] }
+/** A chart rate the server has already worked out: beatmap, rate in percent, notes, eligible, and the rest as in the chart table */
+export type OsuRating = [number, number, number, boolean, RateRow];
+export interface OsuPlayer { id: number; name: string; country: string | null; plays: OsuPlay[]; known?: OsuRating[] }
 
 /** Mods that leave the notes and the timing windows as they are, or only change the speed */
 const FINE = new Set(["CL", "DT", "NC", "HT", "DC", "MR", "PF", "SD", "NF", "HD", "FI", "FL", "HR", "CO", "AC", "BR", "MU", "SV2"]);
@@ -31,13 +34,13 @@ export function compact(scores: ApiScore[]): OsuPlay[] {
   });
 }
 
-export function toProfile(p: OsuPlayer): Profile {
+export function toProfile(p: Pick<OsuPlayer, "name" | "plays">): Profile {
   if (!p.plays.length) throw new Error(`${p.name} has no 4K plays in their osu!mania top 200.`);
   return {
     name: p.name,
     scores: p.plays.map(([id, title, version, artist, rate, when, judges, changed]): Score => ({
       id: `osu${id}-${rate}`, chart: `osu${id}`, song: `${title} ${version.startsWith("[") ? version : `[${version}]`}`, pack: artist, steps: "", rate, when: when.replace("T", " ").replace("Z", ""),
-      wife: NaN, judges, passed: true, valid: !changed, osu: true,
+      wife: NaN, judges, passed: true, valid: !changed, osu: true, title,
     })),
   };
 }
