@@ -15,7 +15,8 @@ body { margin: 0; }
 .ladder-ui ::selection { background: var(--pink); color: var(--ink); }
 .ladder-ui :is(p, h1, h2, dl, dd) { margin: 0; }
 .ladder-ui :is(h1, h2, .big, .dan, .site) { font-family: Coiny, "Maple Mono Variable", sans-serif; font-weight: 400; }
-.ladder-ui h2 { font-size: 28px; line-height: 1.15; text-wrap: balance; }
+.ladder-ui h2 { font-size: 24px; line-height: 1.15; text-wrap: balance; }
+.ladder-ui :is(.board, .how) h1 { font-size: 32px; line-height: 1.15; }
 .ladder-ui h1:focus { outline: none; }
 .ladder-ui :focus-visible { outline: 2px solid var(--pink); outline-offset: 3px; border-radius: 6px; }
 .ladder-ui .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -46,10 +47,16 @@ body { margin: 0; }
 .ladder-ui option { background: var(--raise); color: var(--text); }
 
 /* top bar */
-.ladder-ui .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 16px var(--gut); }
-.ladder-ui .site { font-size: 22px; line-height: 1; color: var(--pink); transform: translateY(-2px); }
-.ladder-ui .player { font-weight: 600; overflow-wrap: anywhere; }
-.ladder-ui .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.ladder-ui .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 10px var(--gut); border-bottom: 1px solid var(--line); }
+.ladder-ui .site { font-size: 22px; line-height: 1; color: var(--pink); text-decoration: none; transform: translateY(-3px); }
+.ladder-ui nav { display: flex; gap: 4px; }
+.ladder-ui nav a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--soft); text-decoration: none; white-space: nowrap; }
+.ladder-ui nav a:hover { color: var(--text); }
+.ladder-ui nav a[aria-current] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--pink); }
+.ladder-ui .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.ladder-ui .acts .btn { min-height: 40px; padding: 6px 14px; }
+.ladder-ui .player { font-weight: 600; overflow-wrap: anywhere; margin-right: 8px; }
+.ladder-ui:not([data-page=dan]) .acts { display: none; }
 
 /* ladder */
 .ladder-ui .hero { position: relative; padding: 0 var(--gut); }
@@ -63,6 +70,7 @@ body { margin: 0; }
   background: color-mix(in oklab, oklch(var(--l) var(--c) var(--h)) 19%, #28153a); color: oklch(.82 calc(var(--c) * .7) var(--h));
 }
 .ladder-ui .step:last-child { margin-right: 0; }
+.ladder-ui[data-state=result] .base .now { background: color-mix(in oklab, oklch(var(--l) var(--c) var(--h)) 66%, #28153a); color: #1b0d1c; }
 .ladder-ui .fill .step { background: oklch(var(--l) var(--c) var(--h)); color: #1b0d1c; }
 .ladder-ui .tight .step { margin-right: 2px; border-radius: 6px 6px 2px 2px; font-size: 12px; padding-bottom: 7px; }
 .ladder-ui .tight .greek span { writing-mode: vertical-rl; transform: rotate(180deg); }
@@ -71,63 +79,51 @@ body { margin: 0; }
 .ladder-ui[data-state=reading] .base .step { animation: ladder-read 1.6s calc(var(--i) * 60ms) infinite; }
 @keyframes ladder-read { 0%, 60%, 100% { opacity: 1; } 20% { opacity: .35; } }
 
-.ladder-ui .needle { position: absolute; left: 0; bottom: 0; width: 2px; background: var(--text); border-radius: 1px; }
-.ladder-ui .name { position: absolute; left: 0; bottom: 0; white-space: nowrap; text-align: center; }
-.ladder-ui .name .big { display: block; width: fit-content; margin-inline: auto; font-size: clamp(72px, 9.5vw, 200px); line-height: 1; margin-bottom: .2em; letter-spacing: -.02em; color: oklch(var(--l) var(--c) var(--h)); }
-.ladder-ui .name .sub { display: flex; width: fit-content; margin-inline: auto; justify-content: center; gap: 0 2ch; font-size: clamp(15px, 1.3vw, 22px); line-height: 1.4; }
+.ladder-ui .about { display: grid; gap: 14px; align-content: start; }
+.ladder-ui .name .big { display: block; font-size: clamp(44px, 4.4vw, 84px); line-height: 1; margin-bottom: .14em; letter-spacing: -.02em; color: oklch(var(--l) var(--c) var(--h)); }
+.ladder-ui .name .sub { display: flex; flex-wrap: wrap; gap: 0 2ch; }
 .ladder-ui .name .away { color: var(--soft); }
 .ladder-ui .said { min-width: 11ch; text-align: center; }
-
-.ladder-ui .leads { display: block; overflow: visible; }
-.ladder-ui .leads path { fill: none; stroke: oklch(var(--l) var(--c) var(--h)); stroke-width: 2; }
-.ladder-ui .leads path.on { stroke-width: 3; }
-.ladder-ui .leads circle { fill: oklch(var(--l) var(--c) var(--h)); }
-.ladder-ui .skills { display: grid; justify-items: start; }
-.ladder-ui .skill {
-  grid-area: 1 / 1; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; justify-content: start;
-  text-align: left; padding: 8px 14px 10px; border: 2px solid transparent; border-radius: 12px; background: none; white-space: nowrap;
-  transition: background-color .15s;
-}
+.ladder-ui .skills { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 3px; margin: 10px 0 0 -13px; }
+.ladder-ui .skill { display: grid; align-content: start; text-align: left; padding: 8px 12px 10px; border: 1px solid transparent; border-radius: 12px; background: none; transition: background-color .15s; }
 @media (hover: hover) { .ladder-ui .skill:hover { background: var(--raise); } }
 .ladder-ui .skill[aria-pressed=true] { background: var(--raise); border-color: oklch(var(--l) var(--c) var(--h)); }
-.ladder-ui .skill .who { font-weight: 600; font-size: 16px; }
-.ladder-ui .skill .dan { font-size: 30px; line-height: 1.1; color: oklch(var(--l) var(--c) var(--h)); }
-.ladder-ui .skill .dan.nodan { color: var(--soft); font-size: 22px; line-height: 1.5; }
-.ladder-ui .skill .more { grid-column: 1 / -1; color: var(--soft); font-size: 14px; }
+.ladder-ui .skill .who { font-weight: 600; }
+.ladder-ui .skill .dan { font-size: 26px; line-height: 1.2; white-space: nowrap; color: oklch(var(--l) var(--c) var(--h)); }
+.ladder-ui .skill .dan.nodan { color: var(--soft); }
+.ladder-ui .skill .more { display: flex; flex-wrap: wrap; gap: 0 1.2ch; color: var(--soft); font-size: 14px; }
+.ladder-ui .skill .num { color: var(--text); }
 .ladder-ui .skill .num:empty { display: none; }
-.ladder-ui .skill .num { margin-right: 1.2ch; color: var(--text); }
 
-/* four equal columns when the skills have no room to hang freely */
-.ladder-ui .four .skill { padding: 6px 2px 8px; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: normal; text-align: center; }
-.ladder-ui .four .skill .who { font-size: 14px; }
-.ladder-ui .four .skill .dan { font-size: 28px; white-space: nowrap; }
-.ladder-ui .four .skill .dan.nodan { font-size: 24px; line-height: 1.28; }
-.ladder-ui .four .skill .more { display: grid; }
-.ladder-ui .four .skill .num { margin: 0; }
+/* a result: the dan on the left, its ladder and skills on the right */
+.ladder-ui[data-state=result] .hero { padding-top: 24px; }
+@media (min-width: 960px) {
+  .ladder-ui[data-state=result] .ladder { display: grid; grid-template-columns: minmax(320px, 27%) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: clamp(32px, 3.5vw, 80px); }
+  .ladder-ui .about { grid-row: 1 / 3; }
+  .ladder-ui .stage, .ladder-ui .skills { grid-column: 2; }
+}
+@media (max-width: 959px) { .ladder-ui[data-state=result] .stage { margin-top: 24px; } }
 
 /* start and reading */
 .ladder-ui .copy { display: grid; gap: 16px; justify-items: start; max-width: 760px; padding: 20px 0 32px; }
-.ladder-ui .copy h1 { font-size: clamp(40px, 4.6vw, 84px); line-height: 1.02; letter-spacing: -.01em; text-wrap: balance; margin-bottom: .22em; }
+.ladder-ui .copy h1 { font-size: clamp(34px, 3.4vw, 64px); line-height: 1.02; letter-spacing: -.01em; text-wrap: balance; margin-bottom: .22em; }
 .ladder-ui .copy p { max-width: 82ch; font-size: 1.07em; }
 .ladder-ui .copy code { font: inherit; color: var(--pink); }
 .ladder-ui .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
 .ladder-ui .error { color: #ffb3b8; border: 1px solid #b85a68; background: #32131f; border-radius: 12px; padding: 10px 16px; }
-.ladder-ui .no-dan .big { font-size: clamp(56px, 7vw, 140px); line-height: 1; margin-bottom: .1em; }
+.ladder-ui .no-dan .big { font-size: clamp(36px, 3.2vw, 60px); line-height: 1.1; }
+.ladder-ui .no-dan.copy { padding: 0; gap: 6px; }
 @media (min-width: 960px) {
   .ladder-ui:not([data-state=result]) .hero { display: grid; align-content: start; }
   .ladder-ui:not([data-state=result]) .ladder { position: absolute; left: var(--gut); right: var(--gut); bottom: 0; }
-  .ladder-ui:not([data-state=result]) .copy { position: relative; z-index: 1; padding-top: clamp(12px, 4svh, 72px); }
-  .ladder-ui .no-dan { padding-bottom: 0; margin-bottom: -56px; position: relative; }
+  .ladder-ui:not([data-state=result]) .copy:not(.no-dan) { position: relative; z-index: 1; padding-top: clamp(12px, 4svh, 72px); }
 }
 @media (min-width: 1900px) {
   .ladder-ui { font-size: 17px; }
   .ladder-ui .copy { max-width: 920px; }
-  .ladder-ui .step { font-size: 16px; }
-  .ladder-ui .skill .dan { font-size: 40px; }
-  .ladder-ui .skill .dan.nodan { font-size: 29px; }
-  .ladder-ui .skill .who { font-size: 20px; }
-  .ladder-ui .skill .more { font-size: 16px; }
-  .ladder-ui h2 { font-size: 36px; }
+  .ladder-ui .step { font-size: 15px; }
+  .ladder-ui .skill .dan { font-size: 30px; }
+  .ladder-ui h2 { font-size: 28px; }
 }
 
 /* progress and the Songs folder */
@@ -138,13 +134,11 @@ body { margin: 0; }
 .ladder-ui .ask { flex: 2 1 480px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .ladder-ui .ask p { flex: 1 1 280px; max-width: 70ch; }
 
-.ladder-ui .long { padding: 56px var(--gut) 0; }
-.ladder-ui .long .note { margin-top: 6px; }
-.ladder-ui .ln .name .big { font-size: clamp(44px, 5vw, 96px); }
+.ladder-ui .long { padding: 40px var(--gut) 0; }
+.ladder-ui .ln .name .big { font-size: clamp(32px, 2.6vw, 52px); }
 
 /* plays */
-.ladder-ui .lower { padding: 56px var(--gut) 80px; display: grid; gap: 72px; }
-.ladder-ui .side { display: grid; gap: 72px; align-content: start; min-width: 0; }
+.ladder-ui .lower { padding: 40px var(--gut) 72px; display: grid; gap: 56px; }
 .ladder-ui .plays { min-width: 0; container: plays / inline-size; scroll-margin-top: 16px; }
 .ladder-ui .plays > .note, .ladder-ui .days > .note { margin-top: 6px; }
 .ladder-ui .tools { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 20px 0 12px; }
@@ -210,28 +204,33 @@ body { margin: 0; }
 .ladder-ui .ring { fill: none; stroke: var(--text); stroke-width: 2; }
 
 /* how it works */
-.ladder-ui .how { scroll-margin-top: 24px; }
-.ladder-ui .how dl { columns: 380px; column-gap: 56px; margin-top: 18px; }
+.ladder-ui .how { padding: 32px var(--gut) 72px; }
+.ladder-ui .how dl { columns: 380px; column-gap: 56px; margin-top: 24px; }
 .ladder-ui .how dl > div { break-inside: avoid; padding-bottom: 24px; }
 .ladder-ui .how dt { font-weight: 650; color: var(--pink); }
 .ladder-ui .how dd { color: #d8cade; max-width: 66ch; }
 
 @media (min-width: 1900px) {
-  .ladder-ui .lower:not(.bare) { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 88px; }
+  .ladder-ui .lower { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 88px; }
   .ladder-ui .row { grid-template-columns: minmax(260px, 1fr) 62px 140px 80px 90px 160px 170px 124px; }
 }
 @media (max-width: 640px) {
-  .ladder-ui .acts { margin-left: 0; width: 100%; }
-  .ladder-ui .acts .btn { flex: 1 1 auto; justify-content: center; padding-inline: 8px; font-size: 14px; }
-  .ladder-ui .acts { gap: 8px; }
-  .ladder-ui:is([data-state=start], [data-state=choose]) .acts, .ladder-ui[data-state=reading] .acts { width: auto; margin-left: auto; }
+  .ladder-ui .top { gap: 0 20px; padding-bottom: 0; }
+  .ladder-ui .site { min-height: 36px; display: flex; align-items: center; }
+  .ladder-ui nav { order: 1; width: 100%; margin-inline: -10px; }
+  .ladder-ui nav a { padding: 0 10px; }
+  .ladder-ui .acts { order: 2; width: 100%; margin: 0; padding: 10px 0; }
+  .ladder-ui:not([data-state=result]) .acts { display: none; }
+  .ladder-ui .acts .player { flex: 1 1 100%; margin: 0; }
+  .ladder-ui .acts .btn { min-height: 44px; padding-inline: 10px; font-size: 14px; }
+  .ladder-ui .acts select { flex: 1 1 0; min-width: 100px; }
+  .ladder-ui .acts .said { min-width: 0; }
   .ladder-ui .copy .btn { flex: 1 1 100%; justify-content: center; }
   .ladder-ui .buttons { justify-self: stretch; }
-  .ladder-ui .name .sub { display: grid; }
-  .ladder-ui .four .skill .dan { font-size: 19px; }
-  .ladder-ui .four .skill .dan.nodan { font-size: 17px; line-height: 1.24; }
-  .ladder-ui .four .skill .more { font-size: 12px; }
-  .ladder-ui .skill .unit { display: none; }
+  .ladder-ui .skills { margin-left: -7px; }
+  .ladder-ui .skill { padding: 8px 6px; }
+  .ladder-ui .skill .dan { font-size: 18px; }
+  .ladder-ui .skill .more { font-size: 12px; }
   .ladder-ui :is(.views, .chips) { width: 100%; }
   .ladder-ui :is(.views, .chips) button { flex: 1 1 auto; padding-inline: 8px; min-height: 42px; }
   .ladder-ui .tools input, .ladder-ui .tools select { flex: 1 1 100%; max-width: none; font-size: 16px; }
@@ -247,10 +246,10 @@ body { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .ladder-ui *, .ladder-ui *::before { animation: none !important; transition: none !important; }
 }
-.ladder-ui .hint { margin: 24px var(--gut) 0; text-wrap: pretty; }
+.ladder-ui .hint { max-width: 52ch; color: #d8cade; text-wrap: pretty; }
 .ladder-ui .strip .error { flex-basis: 100%; }
 /* the chart is drawn to its box, so the box must never grow to the chart */
-.ladder-ui .side > *, .ladder-ui .lower > * { min-width: 0; }
+.ladder-ui .lower > * { min-width: 0; }
 .ladder-ui .days .chart { overflow: hidden; contain: inline-size; }
 .ladder-ui .by-name { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 12px; }
 .ladder-ui .by-name input { flex: 0 1 340px; min-width: 0; }
@@ -262,8 +261,7 @@ body { margin: 0; }
 .ladder-ui .people span { color: var(--soft); }
 
 /* leaderboard */
-.ladder-ui .board { margin: 56px var(--gut) 0; container: board / inline-size; scroll-margin-top: 24px; }
-.ladder-ui[data-state=result] .board { margin: 0 var(--gut) 80px; }
+.ladder-ui .board { margin: 32px var(--gut) 72px; container: board / inline-size; }
 .ladder-ui .join { display: flex; flex-wrap: wrap; gap: 12px; flex: 0 1 auto; min-width: 0; }
 .ladder-ui .board .tools input { flex: 0 1 240px; }
 .ladder-ui .board .said { text-align: left; min-height: 1.55em; margin-bottom: 8px; }
@@ -288,7 +286,6 @@ body { margin: 0; }
   .ladder-ui .board .row .skill-dan { display: none; }
 }
 @media (max-width: 640px) {
-  .ladder-ui[data-state=result] .acts .btn { flex: 1 1 40%; }
   .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }
   .ladder-ui .board .join input { flex: 1 1 0; }
 }
@@ -296,29 +293,29 @@ body { margin: 0; }
 .ladder-ui .copy .views { margin-bottom: -4px; }
 
 /* both games */
-.ladder-ui .games { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 16px var(--gut) 0; }
-.ladder-ui .games form { display: flex; flex-wrap: wrap; gap: 12px; }
-.ladder-ui .games input { width: 220px; }
+.ladder-ui .games { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.ladder-ui .games form { display: flex; gap: 8px; width: 100%; max-width: 440px; }
+.ladder-ui .games input { flex: 1 1 0; min-width: 0; }
+.ladder-ui .games p:empty { display: none; }
 .ladder-ui .connect { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 4px 0 16px; }
 .ladder-ui .connect strong { color: var(--pink); }
 .ladder-ui .connect a { color: inherit; text-decoration-color: var(--edge); text-underline-offset: 4px; }
 .ladder-ui .connect .bad { color: #ffb3b8; }
 .ladder-ui .who .both { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--soft); font-size: 14px; }
 @media (max-width: 640px) {
-  .ladder-ui .games form, .ladder-ui .games input, .ladder-ui .connect input { flex: 1 1 100%; font-size: 16px; }
+  .ladder-ui .games input { font-size: 16px; }
+  .ladder-ui .connect input { flex: 1 1 100%; font-size: 16px; }
   .ladder-ui .connect p { flex-basis: 100%; }
 }
 .ladder-ui .connect p:has(strong) { flex-basis: 100%; }
 @media (max-width: 640px) { .ladder-ui .join .views { flex: 1 1 100%; } }
 .ladder-ui .from-files { display: grid; gap: 16px; justify-items: start; }
-.ladder-ui .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 4px var(--gut) 12px; }
-.ladder-ui .filter .views button { display: inline-flex; flex-wrap: wrap; gap: 0 1ch; align-items: baseline; justify-content: center; align-content: center; }
-.ladder-ui .filter .worth-of { font-size: 14px; }
+.ladder-ui .filter { max-width: 440px; }
+.ladder-ui .filter .views { flex-wrap: nowrap; }
+.ladder-ui .filter .views button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; padding: 5px 2px; line-height: 1.3; }
+.ladder-ui .filter .worth-of { font-size: 12px; }
 .ladder-ui .board .join { margin: 0 0 12px; }
 @media (max-width: 640px) {
-  .ladder-ui .filter .views { flex-wrap: nowrap; }
-  .ladder-ui .filter .views button { flex: 1 1 0; flex-direction: column; align-items: center; min-width: 0; padding: 6px 2px; }
-  .ladder-ui .filter .worth-of { font-size: 12px; }
   .ladder-ui .board .join input { min-width: 0; font-size: 16px; }
 }
 .ladder-ui .whole { white-space: nowrap; }

@@ -436,7 +436,7 @@ export function start(root: HTMLElement, mount: Mount) {
   }
 
   async function fromHash() {
-    if (takeLogin()) loggedIn = true;
+    if (takeLogin()) { toBoard(); dispatchEvent(new PopStateEvent("popstate")); }
     const m = /^#r=([\w-]+)$/.exec(location.hash);
     if (!m) return own();
     const s = await unpack(m[1]);
@@ -444,9 +444,10 @@ export function start(root: HTMLElement, mount: Mount) {
     show({ kind: "result", view: { name: s.name, profiles: [s.name], profile: 0, result: s.result, days: [], progress: null, needsSongs: false, shared: true } });
   }
 
-  let loggedIn = false;
-  if (takeLogin()) loggedIn = true; // before the page draws, so it knows the account
+  /** Logging in is done from the leaderboard, so that is where it comes back to */
+  function toBoard() { window.history.replaceState(null, "", "?page=leaderboard"); }
+  if (takeLogin()) toBoard(); // before the page draws, so it knows the account
   const update = mount(root, actions);
   addEventListener("hashchange", () => void fromHash());
-  void fromHash().then(() => { if (loggedIn) requestAnimationFrame(() => document.getElementById("board")?.scrollIntoView()); });
+  void fromHash();
 }

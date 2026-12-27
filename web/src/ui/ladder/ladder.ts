@@ -1,14 +1,14 @@
-// The ladder: steps across the full width, filled to a dan, with the skills hung under it.
+// The ladder: the dan by name, the steps filled up to it, and its skills under them.
 import { RICE, type Side } from "../../calc/labels.ts";
 import type { Skill } from "../../calc/player.ts";
 import { SKILL_NAMES } from "../contract.ts";
-import { h, s, setText } from "./dom.ts";
+import { h, setText } from "./dom.ts";
 import { along, fullName, next, tint, topOf } from "./scale.ts";
 
 export type Mode = "start" | "result";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-export function createLadder(side: Side, onSkill: (id: string) => void) {
+export function createLadder(side: Side, onSkill: (id: string) => void, before: Node[] = [], after: Node[] = []) {
   const steps = topOf(side);
   const names = Array.from({ length: steps }, (_, i) => (side === "ln" ? String(i + 1) : RICE[i]));
   const row = (cls: string) => h("div", { class: `steps ${cls}`, "aria-hidden": "true" }, ...names.map((n, i) => {
@@ -18,16 +18,15 @@ export function createLadder(side: Side, onSkill: (id: string) => void) {
     return el;
   }));
   const base = row("base"), fill = row("fill");
-  const needle = h("div", { class: "needle", "aria-hidden": "true" });
   const big = h("span", { class: "big" }), value = h("span", {}), away = h("span", { class: "away" });
   const sub = h("span", { class: "sub" }, value, away);
   const label = h("div", { class: "name", "aria-hidden": "true" }, big, sub);
-  const stage = h("div", { class: "stage" }, base, fill, needle, label);
-  const leads = s("svg", { class: "leads", "aria-hidden": "true" });
+  const stage = h("div", { class: "stage" }, base, fill);
+  const about = h("div", { class: "about" }, ...before, label, ...after);
   const skillsBox = h("div", { class: "skills", role: "group", "aria-label": side === "ln" ? "Long note skills" : "Skills" });
-  const el = h("div", { class: `ladder ${side}` }, stage, leads, skillsBox);
+  const el = h("div", { class: `ladder ${side}` }, about, stage, skillsBox);
 
-  let mode: Mode = "start", dan: number | null = null, shown = 0.5, frame = 0, ends = 0, selected = "";
+  let mode: Mode = "start", dan: number | null = null, shown = 0.5, frame = 0, ends = 0;
   let skills: Skill[] = [];
   let width = 0, low = 0, high = 0, bend = 1;
   const buttons = new Map<string, { el: HTMLButtonElement; dan: HTMLElement; more: HTMLElement }>();
@@ -39,26 +38,15 @@ export function createLadder(side: Side, onSkill: (id: string) => void) {
   /** Puts the fill, the line and the name at one point on the ladder */
   function put(v: number, done: boolean) {
     shown = v;
-    const x = along(v, side) * width;
     fill.style.clipPath = `inset(0 ${(100 - along(v, side) * 100).toFixed(3)}% 0 0)`;
+    // the step it ends in is lit enough for its name to be read on both sides of the end
+    const now = Math.min(steps - 1, Math.floor(along(v, side) * steps));
+    [...base.children].forEach((c, i) => c.classList.toggle("now", i === now));
     const up = done ? next(v, side) : null;
     setText(big, fullName(v, side));
     setText(value, `${side === "ln" ? "LN dan" : "osu!mania dan"} ${v.toFixed(2)}`);
     setText(away, up ? `${up.away.toFixed(2)} to ${up.name}` : "\u00a0");
     tint(label, v, side);
-    const w = label.offsetWidth;
-    const left = Math.max(0, Math.min(width - w, x - w / 2));
-    const y = heightAt(left + w - 1) + 18;
-    label.style.transform = `translate(${left}px, ${-y}px)`;
-    // near an end the narrower line slides toward the point instead of staying centred
-    for (const part of [big, sub]) {
-      const room = (w - part.offsetWidth) / 2;
-      part.style.transform = `translateX(${Math.max(-room, Math.min(room, x - left - w / 2))}px)`;
-    }
-    // ends on top of the step, so it never crosses the step's name
-    const top = heightAt(Math.min(x, width - 1));
-    needle.style.height = `${Math.max(0, y - 6 - top)}px`;
-    needle.style.transform = `translate(${Math.min(x, width - 1) - 1}px, ${-top}px)`;
   }
 
   function go(to: number, ms: number) {
@@ -85,78 +73,26 @@ export function createLadder(side: Side, onSkill: (id: string) => void) {
     const wide = width >= 900;
     if (mode === "start") {
       low = wide ? 52 : 34;
-      high = wide ? Math.max(320, Math.min(innerHeight * 0.66, 900)) : 170;
+      high = wide ? Math.max(260, Math.min(innerHeight * 0.5, 620)) : 150;
       bend = 1.9;
     } else {
-      const small = side === "ln" ? 0.6 : 1;
-      low = wide ? 46 : 30;
-      high = Math.max(low + 40, (wide ? Math.max(180, Math.min(300, width * 0.13)) : 118) * small);
+      low = 30;
+      high = side === "ln" ? 84 : wide ? Math.max(140, Math.min(190, width * 0.12)) : 118;
       bend = 1;
     }
     el.classList.toggle("tight", width / steps < 62);
     for (const box of [base, fill]) [...box.children].forEach((c, i) => { (c as HTMLElement).style.height = `${heightOf(i)}px`; });
     const has = mode === "result" && dan != null;
-    label.hidden = needle.hidden = fill.hidden = !has;
-    if (has && !big.textContent) { setText(big, fullName(dan!, side)); setText(value, dan!.toFixed(2)); setText(away, "\u00a0"); } // so its height is known
-    stage.style.height = `${high + (has ? label.offsetHeight + 18 : 0)}px`;
+    label.hidden = fill.hidden = !has;
+    about.hidden = skillsBox.hidden = mode !== "result";
+    stage.style.height = `${high}px`;
     if (has) put(ends ? shown : dan!, !ends); // a running move goes on from where it is
-    hang();
-  }
-
-  /** Hangs each skill as near its own point as the others allow, with a line up to that point */
-  function hang() {
-    leads.replaceChildren();
-    skillsBox.hidden = mode !== "result";
-    leads.style.display = mode === "result" && skills.some((k) => k.dan != null) ? "" : "none";
-    if (mode !== "result" || !skills.length) return;
-    const four = width < 960; // no room to hang freely: four equal columns
-    el.classList.toggle("four", four);
-    const gap = four ? 0 : 28;
-    const items = skills.map((k) => {
-      const b = buttons.get(k.id)!;
-      b.el.style.width = four ? `${width / skills.length}px` : "";
-      return { k, b, w: b.el.offsetWidth, x: k.dan == null ? -1 : along(k.dan, side) * width };
-    }).sort((a, b) => a.x - b.x);
-    type Group = { items: typeof items; w: number; left: number };
-    const groups: Group[] = [];
-    const settle = (g: Group) => {
-      let at = 0, sum = 0;
-      for (const it of g.items) { sum += Math.max(0, it.x - it.w / 2) - at; at += it.w + gap; }
-      g.w = at - gap;
-      g.left = Math.max(0, Math.min(width - g.w, sum / g.items.length));
-    };
-    for (const it of items) {
-      let g: Group = { items: [it], w: it.w, left: 0 };
-      settle(g);
-      while (groups.length && groups[groups.length - 1].left + groups[groups.length - 1].w + gap > g.left) {
-        g = { items: [...groups.pop()!.items, ...g.items], w: 0, left: 0 };
-        settle(g);
-      }
-      groups.push(g);
-    }
-    const H = four ? 40 : 56;
-    leads.setAttribute("width", String(width));
-    leads.setAttribute("height", String(H));
-    for (const g of groups) {
-      let left = g.left;
-      for (const it of g.items) {
-        it.b.el.style.transform = `translateX(${left}px)`;
-        if (it.k.dan != null) {
-          const to = left + (four ? it.w / 2 : 22);
-          const line = s("path", { d: `M${it.x} 5C${it.x} ${H * 0.7} ${to} ${H * 0.3} ${to} ${H}`, class: it.k.id === selected ? "on" : "" });
-          tint(line, it.k.dan, side);
-          const dot = s("circle", { cx: it.x, cy: 5, r: it.k.id === selected ? 5 : 3.5 });
-          tint(dot, it.k.dan, side);
-          leads.append(line, dot);
-        }
-        left += it.w + gap;
-      }
-    }
   }
 
   function set(to: { dan: number | null; skills: Skill[]; selected: string }, arrive: boolean) {
     const was = dan, entering = mode !== "result";
-    ({ dan, skills, selected } = to);
+    const selected = to.selected;
+    ({ dan, skills } = to);
     mode = "result";
     for (const k of skills) {
       let b = buttons.get(k.id);
@@ -171,10 +107,10 @@ export function createLadder(side: Side, onSkill: (id: string) => void) {
       setText(b.dan, k.dan == null ? "no dan" : fullName(k.dan, side));
       b.dan.classList.toggle("nodan", k.dan == null);
       if (k.dan != null) tint(b.el, k.dan, side);
-      b.more.replaceChildren(h("span", { class: "num" }, k.dan == null ? "" : k.dan.toFixed(2)), h("span", {}, `${k.have} of ${k.need}`, h("span", { class: "unit" }, " plays")));
+      b.more.replaceChildren(h("span", { class: "num" }, k.dan == null ? "" : k.dan.toFixed(2)), k.have < k.need ? h("span", {}, `${k.have} of ${k.need} plays`) : "");
       b.el.setAttribute("aria-pressed", String(k.id === selected));
     }
-    skillsBox.classList.toggle("choosing", skills.some((k) => k.id === selected));
+    skillsBox.style.setProperty("--n", String(skills.length));
     const from = shown;
     if (dan == null) { cancelAnimationFrame(frame); ends = 0; }
     layout();

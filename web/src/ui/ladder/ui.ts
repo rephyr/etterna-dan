@@ -14,6 +14,25 @@ export const mount: Mount = (root, actions) => {
   let kind: State["kind"] | "" = "", view: View | null = null, skill = "";
   const choose = (id: string) => { skill = skill === id ? "" : id; if (view) show(view, false); };
 
+  // three pages: the dan, the leaderboard and how it works. The page is in ?page=, because # holds a shared result.
+  type Page = "dan" | "leaderboard" | "how";
+  const PAGES: [Page, string][] = [["dan", "Dan"], ["leaderboard", "Leaderboard"], ["how", "How it works"]];
+  let page: Page = "dan";
+  const named = (): Page => { const p = new URLSearchParams(location.search).get("page"); return p === "how" || (p === "leaderboard" && actions.board) ? p : "dan"; };
+  const addressOf = (p: Page) => (p === "dan" ? location.pathname : `?page=${p}`);
+  function go(to: Page) {
+    if (to === page) return;
+    history.pushState(null, "", addressOf(to) + location.hash);
+    turn(true);
+  }
+  const link = (p: Page, text: string, cls = "") => h("a", { class: cls, href: addressOf(p), onclick: (ev: Event) => {
+    const e = ev as MouseEvent;
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    go(p);
+  } }, text);
+  addEventListener("popstate", () => turn(false));
+
   // start
   const file = h("input", { type: "file", accept: ".xml,text/xml", hidden: true });
   file.addEventListener("change", () => { const f = file.files?.[0]; file.value = ""; if (f) actions.openFile(f); });
@@ -73,7 +92,9 @@ export const mount: Mount = (root, actions) => {
   const chooser = h("div", { class: "copy" }, chooseTitle, people, h("button", { type: "button", class: "btn", onclick: () => actions.forget() }, "Back"));
 
   // result
-  const site = h("p", { class: "site" }, "Etterna Dan");
+  const site = link("dan", "Etterna Dan", "site");
+  const links = PAGES.filter(([p]) => p !== "leaderboard" || actions.board).map(([p, text]) => ({ p, el: link(p, text) }));
+  const nav = h("nav", { "aria-label": "Pages" }, ...links.map((l) => l.el));
   const who = h("p", { class: "player" });
   const profile = h("select", { "aria-label": "Profile" });
   profile.addEventListener("change", () => actions.pickProfile(Number(profile.value)));
@@ -87,15 +108,12 @@ export const mount: Mount = (root, actions) => {
     timer = window.setTimeout(() => setText(copied, "Copy link"), 2500);
   } }, copied);
   const over = h("button", { type: "button", class: "btn", onclick: () => actions.forget() });
-  const how = h("a", { class: "btn", href: "#how" }, "How it works");
-  const board = actions.board && createBoard(actions.board, (p) => (p.only ? actions.openOsu?.(p.name) : p.osu && actions.openBoth ? actions.openBoth(p.name, p.osu.name) : actions.openName(p.name)));
-  const toBoard = h("a", { class: "btn", href: "#board", hidden: !board }, "Leaderboard");
-  const top = h("header", { class: "top" }, site, who, profile, h("div", { class: "acts" }, share, over, toBoard, how));
+  const dropOsu = h("button", { type: "button", class: "btn", hidden: true, onclick: () => actions.removeOsu?.() }, "Remove osu!");
+  const board = actions.board && createBoard(actions.board, (p) => { go("dan"); return p.only ? actions.openOsu?.(p.name) : p.osu && actions.openBoth ? actions.openBoth(p.name, p.osu.name) : actions.openName(p.name); });
+  const top = h("header", { class: "top" }, site, nav, h("div", { class: "acts" }, who, profile, share, dropOsu, over));
 
   const danTitle = h("h1", { class: "unseen", tabindex: -1 });
   const noDan = h("div", { class: "copy no-dan" }, h("p", { class: "big" }, "No dan yet"), h("p", {}));
-  const rice = createLadder("rc", choose);
-  const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, noDan, rice.el);
 
   const bar = h("div", { class: "bar", role: "progressbar", "aria-label": "Charts rated" }, h("i"));
   const rated = h("p", {});
@@ -122,15 +140,17 @@ export const mount: Mount = (root, actions) => {
   const games = h("div", { class: "games", hidden: true }, otherForm, otherSaid);
   const showing = (["both", "etterna", "osu"] as Shown[]).map((g) => h("button", { type: "button", onclick: () => actions.showGame?.(g) }, h("span", {}, g === "both" ? "Both" : g === "osu" ? "osu!" : "Etterna"), h("span", { class: "worth-of" })));
   const showOf: Shown[] = ["both", "etterna", "osu"];
-  const filter = h("div", { class: "filter", hidden: true }, h("div", { class: "views", role: "group", "aria-label": "Which game" }, ...showing),
-    h("button", { type: "button", class: "btn", onclick: () => actions.removeOsu?.() }, "Remove osu!"));
+  const filter = h("div", { class: "filter", hidden: true }, h("div", { class: "views", role: "group", "aria-label": "Which game" }, ...showing));
+  const rice = createLadder("rc", choose, [filter], [noDan, hint, games]);
+  const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, rice.el);
 
-  const ln = createLadder("ln", choose);
-  const lnSection = h("section", { class: "long", "aria-labelledby": "ln-h" }, h("h2", { id: "ln-h" }, "Long notes"), h("p", { class: "note" }), ln.el);
+  const lnNote = h("p", { class: "note" });
+  const ln = createLadder("ln", choose, [h("h2", { id: "ln-h" }, "Long notes")], [lnNote]);
+  const lnSection = h("section", { class: "long", "aria-labelledby": "ln-h" }, ln.el);
   const list = createList((id) => { skill = id; if (view) show(view, false); });
   const days = createDays();
   const point = (name: string, text: string) => h("div", {}, h("dt", {}, name), h("dd", {}, text));
-  const howSection = h("section", { class: "how", id: "how", "aria-labelledby": "how-h" }, h("h2", { id: "how-h" }, "How it works"),
+  const howSection = h("section", { class: "how", id: "how", "aria-labelledby": "how-h" }, h("h1", { id: "how-h", tabindex: -1 }, "How it works"),
     h("dl", {},
       point("Charts", "Every chart is rated at the rate you played, with Mania Tracker's open source dan calculator."),
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means it is an estimate, because the replay isn't there to measure it from."),
@@ -141,9 +161,10 @@ export const mount: Mount = (root, actions) => {
       ...(board ? [point("Leaderboard", "Players add themselves by logging in with osu!, or with a code in their EtternaOnline bio, and each has one row. The scores and country come from there, so a dan can't be made up. A row updates when its player's dan is looked up, at most once an hour. Players who connected both games are ranked by both together. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
-  const lower = h("div", { class: "lower" }, list.el, h("div", { class: "side" }, days.el, howSection));
+  const lower = h("div", { class: "lower" }, list.el, days.el);
+  const danPage = h("div", {}, hero, strip, lnSection, lower);
   const drop = h("div", { class: "drop", "aria-hidden": "true" }, h("p", {}));
-  root.replaceChildren(h("div", { class: "ladder-ui" }, top, h("main", {}, filter, hero, hint, games, strip, lnSection, lower, board?.el), drop));
+  root.replaceChildren(h("div", { class: "ladder-ui" }, top, h("main", {}, danPage, board?.el, howSection), drop));
   const ui = root.firstElementChild as HTMLElement;
 
   // dropping works anywhere, in every state
@@ -169,8 +190,22 @@ export const mount: Mount = (root, actions) => {
     const need = copy.offsetHeight + rice.heightAt(copy.offsetLeft + copy.offsetWidth) + 56;
     hero.style.minHeight = `max(${need}px, calc(100svh - ${top.offsetHeight}px))`;
   }
+  /** Shows the page the address names */
+  function turn(moved: boolean) {
+    page = named();
+    ui.dataset.page = page;
+    danPage.hidden = page !== "dan"; howSection.hidden = page !== "how";
+    if (board) board.el.hidden = page !== "leaderboard";
+    for (const l of links) if (l.p === page) l.el.setAttribute("aria-current", "page"); else l.el.removeAttribute("aria-current");
+    document.title = page === "dan" ? "Etterna Dan" : `${PAGES.find(([p]) => p === page)![1]} - Etterna Dan`;
+    if (page === "dan") layout(); // nothing can be measured while it is hidden
+    if (!moved) return;
+    scrollTo(0, 0);
+    if (page !== "dan") (page === "how" ? howSection : board!.el).querySelector("h1")!.focus({ preventScroll: true });
+  }
   function layout() { rice.layout(); if (!lnSection.hidden) ln.layout(); days.layout(); seat(); }
   from("etterna");
+  turn(false);
   let seen = 0;
   new ResizeObserver(() => { if (ui.clientWidth !== seen) { seen = ui.clientWidth; layout(); } }).observe(ui);
   document.fonts.ready.then(layout);
@@ -211,7 +246,7 @@ export const mount: Mount = (root, actions) => {
     const credited = all.filter((p) => p.side === "ln" && p.dan != null).length;
     lnSection.hidden = l.dan == null && !credited;
     if (!lnSection.hidden) {
-      setText(lnSection.querySelector(".note")!, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : v.osu || v.games?.show === "osu" ? "Its own ladder, LN 1 to 17." : "Rougher than your dan, because Etterna doesn't record releases.");
+      setText(lnNote, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : v.osu || v.games?.show === "osu" ? "Its own ladder, LN 1 to 17." : "Rougher than your dan, because Etterna doesn't record releases.");
       ln.set({ dan: l.dan, skills: l.skills.map(filled), selected: skill }, false);
     }
 
@@ -222,7 +257,7 @@ export const mount: Mount = (root, actions) => {
       bar.setAttribute("aria-valuenow", String(done)); bar.setAttribute("aria-valuemax", String(total));
       (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${total ? done / total : 0})`;
     }
-    filter.hidden = !v.games;
+    filter.hidden = dropOsu.hidden = !v.games;
     games.hidden = v.shared || !!v.games || !actions.addOsu;
     setText(addOther, v.osu ? "Add Etterna scores" : "Add osu! plays");
     otherName.placeholder = v.osu ? "EtternaOnline name" : "osu! name";
@@ -251,16 +286,14 @@ export const mount: Mount = (root, actions) => {
     const result = kind === "result";
     ui.dataset.state = kind;
     start.hidden = kind !== "start"; reading.hidden = kind !== "reading"; chooser.hidden = kind !== "choose";
-    danTitle.hidden = who.hidden = share.hidden = over.hidden = lower.classList.toggle("bare", !result);
-    list.el.hidden = !result;
-    if (board) { if (result) lower.after(board.el); else lower.before(board.el); }
+    danTitle.hidden = who.hidden = share.hidden = over.hidden = lower.hidden = !result;
     if (state.kind === "result") {
       if (was !== "result") { skill = ""; list.reset(); }
       show(state.view, was !== "result");
     } else {
       view = null;
       board?.me(undefined);
-      noDan.hidden = hint.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      noDan.hidden = hint.hidden = dropOsu.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
         h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
       if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from ${state.from}` : "Reading your scores");
@@ -270,7 +303,7 @@ export const mount: Mount = (root, actions) => {
       seat();
     }
     if (result && was !== "result") hero.style.minHeight = "";
-    if (was && was !== kind) {
+    if (was && was !== kind && page === "dan") {
       scrollTo(0, 0);
       (result ? danTitle : kind === "start" ? startTitle : kind === "choose" ? chooseTitle : reading.querySelector("h1")!).focus({ preventScroll: true });
     }

@@ -48,7 +48,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   const body = h("div", { class: "rows", role: "table", "aria-labelledby": "board-h" });
   const more = h("button", { type: "button", class: "btn", onclick: () => { shown += PAGE * 2; draw(); } }, "Show more");
   const el = h("section", { class: "board", id: "board", "aria-labelledby": "board-h" },
-    h("h2", { id: "board-h" }, "Leaderboard"),
+    h("h1", { id: "board-h", tabindex: -1 }, "Leaderboard"),
     h("div", { class: "tools" }, filter, pick), api.connect && connectBox(api.connect), said, body, more);
 
   /** The list with this row in it; connecting both accounts leaves no separate osu! row */
