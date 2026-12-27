@@ -1,6 +1,6 @@
 // Leaderboard entries from nothing but names: scores come from EtternaOnline and
 // osu!, and the dans are worked out here, so a visitor can't send made-up ones.
-import { AAA, clean } from "../web/src/calc/clean.ts";
+import { CLEAN, clean, type Clean } from "../web/src/calc/clean.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { rate } from "../web/src/calc/player.ts";
 import { toRate, type Table } from "../web/src/calc/table.ts";
@@ -8,11 +8,11 @@ import { readClean, readOnline, type Online } from "../web/src/etterna/online.ts
 import { toProfile, type OsuPlayer, type OsuRating } from "../web/src/osu/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
 
-async function entryOf(p: Online, table: Table): Promise<Entry> {
+async function entryOf(p: Online, table: Table, known?: Clean): Promise<Entry> {
   const r = rate(p.scores, (key) => table.get(key));
   if (r.rice.dan == null) throw new Error(`${p.name} has no dan yet: it takes 4 plays that count, each on a different chart.`);
   // the row is still good without it
-  const acc = await readClean(p.name, AAA).then((s) => clean(s, (key) => table.get(key)), () => undefined);
+  const acc = known ?? (await readClean(p.name, CLEAN).then((s) => clean([...s, ...p.scores], (key) => table.get(key)), () => undefined));
   return { name: p.name, country: p.country, acc, dan: r.rice.dan, skills: r.rice.skills.map((s) => s.dan), scores: p.scores.length, unknown: r.unknown.length, at: Date.now() };
 }
 
@@ -30,9 +30,9 @@ export function osuEntry(osu: OsuPlayer, known: OsuRating[], waiting: boolean): 
 }
 
 /** The entry of a player whose osu! account is connected */
-export async function verifyBoth(name: string, osu: OsuPlayer, known: OsuRating[], table: Table): Promise<Entry> {
+export async function verifyBoth(name: string, osu: OsuPlayer, known: OsuRating[], table: Table, /** Worked out a moment ago */ acc?: Clean): Promise<Entry> {
   const p = await readOnline(name, true);
-  const entry = await entryOf(p, table);
+  const entry = await entryOf(p, table, acc);
   if (!osu.plays.length) return { ...entry, osu: { name: osu.name, dan: null } };
   const rated = new Map(known.map((k) => [`osu${k[0]}`, k]));
   const c = combine(p.scores, toProfile(osu).scores, (key) => {
