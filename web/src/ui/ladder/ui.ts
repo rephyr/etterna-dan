@@ -18,7 +18,7 @@ export const mount: Mount = (root, actions) => {
   const file = h("input", { type: "file", accept: ".xml,text/xml", hidden: true });
   file.addEventListener("change", () => { const f = file.files?.[0]; file.value = ""; if (f) actions.openFile(f); });
   const error = h("p", { class: "error", role: "alert" });
-  const startTitle = h("h1", { tabindex: -1 }, "Your dan from osu!mania and Etterna");
+  const startTitle = h("h1", { tabindex: -1 }, "Your dan from ", h("span", { class: "whole" }, "osu!mania"), " and Etterna");
   const name = h("input", { type: "text", name: "username", required: true, maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "EtternaOnline name", autocomplete: "username", autocapitalize: "off", spellcheck: "false" });
   const byName = h("form", { class: "by-name" }, name, h("button", { class: "btn main" }, "Get my dan"));
   const name2 = h("input", { type: "text", maxlength: 80, placeholder: "osu! name", "aria-label": "osu! name", autocapitalize: "off", spellcheck: "false" });

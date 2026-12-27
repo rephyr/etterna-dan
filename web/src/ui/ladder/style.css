@@ -321,3 +321,4 @@ body { margin: 0; }
   .ladder-ui .filter .worth-of { font-size: 12px; }
   .ladder-ui .board .join input { min-width: 0; font-size: 16px; }
 }
+.ladder-ui .whole { white-space: nowrap; }
