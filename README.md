@@ -31,7 +31,7 @@ npx wrangler deploy
 npx wrangler secret put ADMIN_KEY   # lets you remove players, see worker.ts
 ```
 
-The same Worker asks osu!'s API for a player's plays and passes on `.osu` files. That needs an [osu! OAuth application](https://osu.ppy.sh/home/account/edit#oauth): `npx wrangler secret put OSU_ID` and `OSU_SECRET`.
+The same Worker asks osu!'s API for a player's plays and passes on `.osu` files. That needs an [osu! OAuth application](https://osu.ppy.sh/home/account/edit#oauth): `npx wrangler secret put OSU_ID` and `OSU_SECRET`, and `VITE_OSU=1` when building the site.
 
 ## Checks
 

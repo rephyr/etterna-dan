@@ -18,7 +18,8 @@ export const board: Actions["board"] = URL_ ? {
   join: (name) => ask<Entry>("/players", { method: "POST", body: JSON.stringify({ name }) }),
 } : undefined;
 
-export const readOsu = URL_ ? async (name: string): Promise<Profile> => toProfile(await ask<OsuPlayer>(`/osu?name=${encodeURIComponent(name.trim())}`)) : undefined;
+/** VITE_OSU says the Worker has its osu! key */
+export const readOsu = URL_ && import.meta.env.VITE_OSU ? async (name: string): Promise<Profile> => toProfile(await ask<OsuPlayer>(`/osu?name=${encodeURIComponent(name.trim())}`)) : undefined;
 
 /** osu.direct, a public mirror, lets a visitor have 25 charts at once and 120 a minute */
 let ready = 25, since = 0;

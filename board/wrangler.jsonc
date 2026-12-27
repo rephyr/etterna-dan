@@ -3,9 +3,11 @@
   "name": "etterna-dan-board",
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "board.etternadan.com", "custom_domain": true }],
   "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
   // Sites that may add players, separated by commas
-  "vars": { "SITES": "https://rephyr.github.io" }
+  "vars": { "SITES": "https://etternadan.com,https://www.etternadan.com,https://rephyr.github.io" }
 }
