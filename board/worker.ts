@@ -288,15 +288,35 @@ export class Board extends DurableObject<Env> {
       const code = `dan-${(await this.sign(`bio:${me.id}:${player.name}`)).slice(0, 10)}`;
       if (step === "code") return { status: 200, body: { name: player.name, code } };
       if (!player.bio.includes(code)) return { status: 422, body: { error: `The code isn't in ${player.name}'s bio yet. Save the bio and try again.` } };
-      // one Etterna account and one osu! account at most: the newest proof counts
-      const old = sql.exec("SELECT etterna FROM links WHERE osu_id = ? AND etterna != ?", me.id, player.name).toArray()[0];
-      sql.exec("DELETE FROM links WHERE osu_id = ? OR etterna = ?", me.id, player.name);
-      if (old) this.forgetOsu(old.etterna as string);
-      sql.exec("INSERT INTO links (etterna, osu_id, osu_name, tries) VALUES (?, ?, ?, 0)", player.name, me.id, me.name);
-      sql.exec("DELETE FROM osu_players WHERE id = ?", me.id); // one row for both
-      sql.exec("UPDATE players SET at = 0 WHERE name = ?", player.name); // so that adding works it out again
-      return this.join(player.name, visitor);
+      return await this.tie(player.name, me, visitor);
     } catch (error) { return { status: 422, body: { error: (error as Error).message } }; }
+  }
+
+  /** Makes the two accounts one row. One Etterna account and one osu! account at most: the newest wins. */
+  private async tie(etterna: string, osu: { id: number; name: string }, visitor: string): Promise<Answer> {
+    const sql = this.ctx.storage.sql;
+    const old = sql.exec("SELECT etterna FROM links WHERE osu_id = ? AND etterna != ?", osu.id, etterna).toArray()[0];
+    sql.exec("DELETE FROM links WHERE osu_id = ? OR etterna = ?", osu.id, etterna);
+    if (old) this.forgetOsu(old.etterna as string);
+    sql.exec("INSERT INTO links (etterna, osu_id, osu_name, tries) VALUES (?, ?, ?, 0)", etterna, osu.id, osu.name);
+    sql.exec("DELETE FROM osu_players WHERE id = ?", osu.id); // one row for both
+    sql.exec("UPDATE players SET at = 0 WHERE name = ?", etterna); // so that adding works it out again
+    return this.join(etterna, visitor);
+  }
+
+  /** The owner's way to connect two rows that are already on the board, or to take them apart again */
+  async tieByHand(etterna: string, osu: string | null): Promise<Answer> {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec("SELECT name FROM players WHERE name = ?", etterna).toArray()[0];
+    if (!row) return { status: 404, body: { error: `${etterna} isn't on the board.` } };
+    if (osu == null) {
+      sql.exec("DELETE FROM links WHERE etterna = ?", etterna);
+      this.forgetOsu(etterna);
+      return { status: 200, body: { ok: true } };
+    }
+    const other = sql.exec("SELECT id, name FROM osu_players WHERE name = ?", osu).toArray()[0];
+    if (!other) return { status: 404, body: { error: `${osu} isn't on the board with an osu! name.` } };
+    return this.tie(row.name as string, { id: other.id as number, name: other.name as string }, "owner");
   }
 
   private forgetOsu(etterna: string) {
@@ -378,6 +398,13 @@ export default {
       const name = (searchParams.get("name") ?? "").trim();
       if (pathname !== "/osu" || !name || name.length > 80) return send(400, { error: "Type an osu! name." });
       const { status, body } = await env.BOARD.get(env.BOARD.idFromName("board")).osu(name, visitor);
+      return send(status, body);
+    }
+    // the owner connects two rows, or with no osu name takes them apart:
+    // curl -X POST -H "authorization: Bearer <ADMIN_KEY>" ".../link?name=...&osu=..."
+    if (pathname === "/link" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== `Bearer ${env.ADMIN_KEY}`) return send(403, { error: "Not allowed." });
+      const { status, body } = await env.BOARD.get(env.BOARD.idFromName("board")).tieByHand(searchParams.get("name") ?? "", searchParams.get("osu"));
       return send(status, body);
     }
     if (pathname !== "/players") return send(404, { error: "Nothing here." });
