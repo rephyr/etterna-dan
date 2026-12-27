@@ -10,7 +10,7 @@ from fontTools.ttLib import TTFont
 
 fonts = [TTFont(f"{sys.argv[1]}/m-plus-rounded-1c-{s}-900-normal.woff2") for s in ("latin", "greek")]
 out = []
-for text in [str(n) for n in range(1, 18)] + list("αβγδεζηθικ"):
+for text in [str(n) for n in range(1, 18)] + list("αβγδεζηθικJ"):
     font = next(f for f in fonts if ord(text[0]) in f.getBestCmap())
     glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
     def draw(pen, t):

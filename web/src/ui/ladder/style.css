@@ -137,6 +137,13 @@ body { margin: 0; }
 .ladder-ui b:has(.icon) { display: inline-flex; align-items: center; gap: .4em; }
 .ladder-ui b .icon { width: 26px; height: 26px; }
 .ladder-ui .board .row b .icon { width: 36px; height: 36px; }
+/* over Kappa: every dan's colour at once */
+.ladder-ui .icon.justice .plate { fill: #1c1426; }
+.ladder-ui .icon.justice .glyph { fill: #fff; }
+.ladder-ui .icon stop { stop-color: oklch(var(--l) var(--c) var(--h)); }
+.ladder-ui .skill .dan.justice { display: flex; align-items: center; gap: .35em; }
+.ladder-ui .skill .dan.justice .icon { width: 1.25em; height: 1.25em; }
+.ladder-ui .justice > span { font: inherit; color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(90deg, #8ff0c4, #86d3ff, #c0b2ff, #ff9bd3, #ff9d7a, #ffd76a); }
 
 /* grades, in Etterna's colours */
 .ladder-ui .AAA { color: #f0c02c; }
@@ -203,7 +210,7 @@ body { margin: 0; }
 .ladder-ui :is(.kind, .date, .why) { color: var(--soft); font-size: 14px; line-height: 1.4; }
 .ladder-ui :is(.chart, .worth) { display: flex; gap: 9px; align-items: baseline; }
 .ladder-ui .row:not(.head) .worth { align-items: center; }
-.ladder-ui :is(.chart, .worth) span { color: var(--soft); font-size: 14px; }
+.ladder-ui :is(.chart, .worth) > span { color: var(--soft); font-size: 14px; }
 .ladder-ui .worth b { font-size: 19px; }
 .ladder-ui .none { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 24px 0; }
 .ladder-ui .none span { overflow-wrap: anywhere; }
@@ -329,7 +336,7 @@ body { margin: 0; }
 .ladder-ui .who button { padding: 2px 0; border: 0; background: none; font: 400 22px/1.2 Coiny, "Maple Mono Variable", sans-serif; text-align: left; overflow-wrap: anywhere; }
 .ladder-ui .who button:hover { text-decoration: underline; text-decoration-color: oklch(var(--l) var(--c) var(--h)); text-underline-offset: 5px; text-decoration-thickness: 2px; }
 .ladder-ui .skill-dan { display: flex; gap: 8px; align-items: baseline; }
-.ladder-ui .skill-dan span { color: var(--soft); font-size: 14px; }
+.ladder-ui .skill-dan > span { color: var(--soft); font-size: 14px; }
 .ladder-ui .board .row.mine { background: #24142f; box-shadow: -10px 0 #24142f, 10px 0 #24142f; }
 .ladder-ui .board > .btn { margin-top: 16px; }
 @container board (max-width: 1080px) {

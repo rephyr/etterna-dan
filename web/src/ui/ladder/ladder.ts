@@ -1,10 +1,10 @@
 // The ladder: the dan by name, the steps filled up to it, and its skills under them.
-import { danName, RICE, type Side } from "../../calc/labels.ts";
+import { danName, PURE, RICE, type Side } from "../../calc/labels.ts";
 import type { Skill } from "../../calc/player.ts";
 import { SKILL_NAMES } from "../contract.ts";
 import { h, setText } from "./dom.ts";
 import { danIcon } from "./icon.ts";
-import { along, fullName, next, tint, topOf } from "./scale.ts";
+import { along, fullName, isJustice, next, tint, topOf } from "./scale.ts";
 
 export type Mode = "start" | "result";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -112,7 +112,9 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
         buttons.set(k.id, b);
         skillsBox.append(button);
       }
-      setText(b.dan, k.dan == null ? "no dan" : fullName(k.dan, side));
+      const top = k.id === "pure" && isJustice(k.dan);
+      b.dan.replaceChildren(...(top ? [danIcon(k.dan!, side, true, PURE), h("span", {}, fullName(k.dan!, side, PURE))] : [k.dan == null ? "no dan" : fullName(k.dan, side)]));
+      b.dan.classList.toggle("justice", top);
       b.dan.classList.toggle("nodan", k.dan == null);
       if (k.dan != null) tint(b.el, k.dan, side);
       b.more.replaceChildren(h("span", { class: "num" }, k.dan == null ? "" : k.dan.toFixed(2)), k.have < k.need ? h("span", {}, `${k.have} of ${k.need} plays`) : "");

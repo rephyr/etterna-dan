@@ -64,10 +64,10 @@ export function worthOf(dan: number, wife: number, notes: number): number {
 }
 
 /**
- * The dan of an accuracy alone, however hard the chart: AAA is 5, AAAA 12 and AAAAA 19. The grades are the same factor apart
- * in what is missing from 100%, so it goes evenly between them. 99% comes to about 1. The top is where Justice is, whose 20 best are all over 99.994%.
+ * The dan of an accuracy alone, however hard the chart: AAA is 4, AAAA 12, and Kappa ends where AAAAA (20.5) begins the Justice tier.
+ * The grades are the same factor apart in what is missing from 100%, so it goes evenly between them.
  */
-export const pureOf = (wife: number) => Math.min(20.5, Math.max(1, 5 + (7 * Math.log((1 - AAA) / Math.max(1e-9, 1 - wife))) / Math.log((1 - AAA) / (1 - AAAA))));
+export const pureOf = (wife: number) => Math.min(21.5, Math.max(1, 4 + (16.500001 * Math.log((1 - AAA) / Math.max(1e-9, 1 - wife))) / Math.log((1 - AAA) / (1 - AAAAA))));
 
 const charts = (scores: Score[]) => new Set(scores.map((s) => s.chart)).size;
 const notesIn = (s: Score) => s.judges.reduce((a, b) => a + b, 0);

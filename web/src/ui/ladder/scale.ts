@@ -1,5 +1,5 @@
 // The ladder's numbers: where a dan sits, its colour, its name, the next step up.
-import { danName, LN_TOP, RICE, type Side } from "../../calc/labels.ts";
+import { danName, JUSTICE, LN_TOP, PURE, RICE, type Side } from "../../calc/labels.ts";
 
 export const topOf = (side: Side) => (side === "ln" ? LN_TOP : RICE.length);
 /** 0 to 1 along the ladder; a dan's step reaches half a level to each side */
@@ -30,6 +30,9 @@ function ramp(dan: number, side: Side) {
   const a = RAMP[i - 1], b = RAMP[i], t = (v - a[0]) / (b[0] - a[0]);
   return [1, 2, 3].map((k) => a[k] + (b[k] - a[k]) * t);
 }
+
+/** Whether this is the tier over Kappa, which only pure accuracy has */
+export const isJustice = (dan: number | null) => dan != null && danName(dan, "rc", PURE).level === JUSTICE;
 
 export const fullName = (dan: number, side: Side, names?: string[]) => { const d = danName(dan, side, names); return d.name + d.step; };
 

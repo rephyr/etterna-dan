@@ -5,7 +5,8 @@ import { explain, SKILL_NAMES } from "../contract.ts";
 import { count, day, h, plays as nPlays, setText } from "./dom.ts";
 import { danIcon } from "./icon.ts";
 import { gradeOf } from "./person.ts";
-import { fullName, tint } from "./scale.ts";
+import { PURE } from "../../calc/labels.ts";
+import { fullName, isJustice, tint } from "./scale.ts";
 
 const narrow = matchMedia("(max-width: 640px)");
 const perPage = () => (narrow.matches ? 10 : 20);
@@ -28,10 +29,11 @@ function windowOf(plays: Play[], id: string, every = false): Set<Play> {
   return new Set(list);
 }
 
-function danCell(cls: string, dan: number | null, side: Side | null, name: string) {
+function danCell(cls: string, dan: number | null, side: Side | null, name: string, pure = false) {
   const cell = h("div", { class: `c ${cls}`, role: "cell", "data-name": name });
   if (dan == null || !side) return cell;
-  const b = h("b", {}, cls === "worth" && danIcon(dan, side, true), fullName(dan, side));
+  const names = pure ? PURE : undefined;
+  const b = h("b", { class: pure && isJustice(dan) ? "justice" : "" }, cls === "worth" && danIcon(dan, side, true, names), h("span", {}, fullName(dan, side, names)));
   tint(b, dan, side);
   cell.append(b, h("span", {}, dan.toFixed(2)));
   return cell;
@@ -92,7 +94,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
       h("div", { class: `c acc ${p.score.osu ? "" : gradeOf(wife)}`, role: "cell", title: gradeOf(wife), "data-name": p.score.osu ? "" : "Etterna", hidden: allOsu }, p.score.osu ? "" : clean ? `${(Math.floor(wife * 1e5) / 1e3).toFixed(3)}%` : pct(wife)),
       clean ? urOf(p) : h("div", { class: "c acc", role: "cell", "data-name": "osu!" }, (p.exact ? "" : "~") + pct(p.osu)),
       danCell("chart", p.chartDan, p.side, "chart"),
-      danCell("worth", skill === "pure" ? p.pure ?? null : p.dan, p.side, "worth"),
+      danCell("worth", skill === "pure" ? p.pure ?? null : p.dan, p.side, "worth", skill === "pure"),
       h("div", { class: "c date", role: "cell" }, day(when)),
     ];
     if (others) cells.push(h("div", { class: "c why", role: "cell" }, reasonFor(p)));
@@ -115,7 +117,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
     const label = skill ? title(skillName(skill)) + " plays" : "Plays";
     setText(head, shared ? (skill ? `Best ${skillName(skill)} plays` : "Best plays") : others ? `${label} that don't count` : `${label} that count`);
     const info = skill ? [...result.rice.skills, ...result.ln.skills].find((s) => s.id === skill) : null;
-    setText(note, skill === "pure" ? "The average of your 20 most accurate charts with 200 notes or more, however hard they are. AAA is worth 5, AAAA Beta (12) and AAAAA Iota (19)."
+    setText(note, skill === "pure" ? "The average of your 20 most accurate charts with 200 notes or more, however hard they are. AAA is worth 4 and AAAA Beta (12). An average of AAAAA is over Kappa, in a tier of its own: Justice."
       : shared ? "A shared result holds only a few of the best plays."
       : others ? "Newest first."
       : info?.floor != null ? `${title(skillName(skill))} is the average of these. A new play worth more than ${info.floor.toFixed(2)} raises it.`
