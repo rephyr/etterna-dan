@@ -11,6 +11,7 @@ export async function preview(mount: Mount) {
     start: { kind: "start" },
     error: { kind: "start", error: "That file isn't an Etterna.xml." },
     reading: { kind: "reading" },
+    choose: { kind: "choose", profiles: [{ name: f.name, scores: 4523, last: "2026-12-26 10:00:00" }, { name: "accuracy arc 2", scores: 1, last: "" }] },
     result: { kind: "result", view: { ...base, profiles: [f.name, "accuracy arc 2"] } },
     partial: { kind: "result", view: { ...base, progress: { done: 132, total: 410 }, needsSongs: true } },
     // a new player: three plays, no dan yet

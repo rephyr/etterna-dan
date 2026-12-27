@@ -34,6 +34,7 @@ export function start(root: HTMLElement, mount: Mount) {
   let found: Found | null = null;
   let pool: Promise<Pool> | null = null;
   let online: Kept["online"];
+  let choosing = false;
   let opening = 0; // only the newest thing opened may show
   let problem: string | undefined;
   let run = 0; // a newer file or profile makes background work for the old one stop
@@ -157,6 +158,7 @@ export function start(root: HTMLElement, mount: Mount) {
   }
 
   async function take(get: () => Promise<Profile[]>, name?: string) {
+    choosing = false;
     const mine = ++opening;
     const before = result;
     show({ kind: "reading", online: name });
@@ -170,6 +172,15 @@ export function start(root: HTMLElement, mount: Mount) {
       exact = new Map();
       extra = new Map();
       if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
+      if (list.length > 1) {
+        run++; // stops background work for the old profile
+        result = null;
+        progress = null;
+        problem = undefined;
+        choosing = true;
+        show({ kind: "choose", profiles: list.map((p) => ({ name: p.name, scores: p.scores.length, last: p.scores.reduce((d, s) => (s.when > d ? s.when : d), "") })) });
+        return;
+      }
       remember();
       await begin();
     } catch (error) {
@@ -184,7 +195,7 @@ export function start(root: HTMLElement, mount: Mount) {
     if (!result) show({ kind: "reading" });
     const f = await explore(folder);
     if (f.profiles.length) { found = f; return read(f.profiles.map((p) => p.file)); }
-    if (f.songs && profiles.length) { found = { ...f, replays: f.replays ?? found?.replays ?? null }; if (!result) compute(); return begin(); }
+    if (f.songs && profiles.length && !choosing) { found = { ...f, replays: f.replays ?? found?.replays ?? null }; if (!result) compute(); return begin(); }
     fail(f.songs
       ? "That is the Songs folder. Open Etterna.xml first, or the whole Etterna folder."
       : "There is no Etterna.xml in that folder. Open the Etterna folder itself, or its Save folder.");
@@ -212,7 +223,13 @@ export function start(root: HTMLElement, mount: Mount) {
       input.onchange = () => { if (input.files?.length) void openFolderObject(fromFiles(input.files)); };
       input.click();
     },
-    pickProfile(i) { if (profiles[i] && i !== at) { at = i; void begin(); } },
+    pickProfile(i) {
+      if (!profiles[i] || (i === at && !choosing)) return;
+      choosing = false;
+      at = i;
+      remember();
+      void begin();
+    },
     async share() {
       const link = `${location.origin}${location.pathname}#r=${await pack(profiles[at].name, result!)}`;
       await navigator.clipboard.writeText(link).catch(() => {});
@@ -224,6 +241,7 @@ export function start(root: HTMLElement, mount: Mount) {
       if (shared) { void own(); return; }
       run++;
       opening++;
+      choosing = false;
       online = undefined;
       profiles = [];
       result = null;

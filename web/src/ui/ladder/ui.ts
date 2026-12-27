@@ -4,7 +4,7 @@ import "./style.css";
 import type { Skill } from "../../calc/player.ts";
 import { SKILL_NAMES, type Mount, type State, type View } from "../contract.ts";
 import { createDays } from "./days.ts";
-import { count, h, plays, setText } from "./dom.ts";
+import { count, day, h, plays, setText } from "./dom.ts";
 import { createLadder } from "./ladder.ts";
 import { createList } from "./list.ts";
 import { fullName } from "./scale.ts";
@@ -24,14 +24,18 @@ export const mount: Mount = (root, actions) => {
   const start = h("div", { class: "copy" },
     startTitle, error,
     byName,
-    h("p", {}, "Or use your own files, which also have the scores you never uploaded. Drop your Etterna folder or Etterna.xml anywhere on this page."),
+    h("p", {}, "Or choose a profile from your computer. Open your Etterna folder and pick one of its profiles. This also has the scores you never uploaded."),
     h("div", { class: "buttons" },
-      h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Choose Etterna.xml"),
-      h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose the Etterna folder"), file),
-    h("p", {}, "The file is inside your Etterna folder: ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")),
+      h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose your Etterna profile"),
+      h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Choose Etterna.xml"), file),
+    h("p", {}, "You can also drop the folder or the file anywhere on this page. The file is at ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")),
     h("p", {}, "Your files are not uploaded. They are read in this browser."));
   const readingTitle = h("h1", { tabindex: -1 });
   const reading = h("div", { class: "copy", role: "status" }, readingTitle);
+
+  const people = h("ul", { class: "people" });
+  const chooseTitle = h("h1", { tabindex: -1 }, "Choose your profile");
+  const chooser = h("div", { class: "copy" }, chooseTitle, people, h("button", { type: "button", class: "btn", onclick: () => actions.forget() }, "Back"));
 
   // result
   const site = h("p", { class: "site" }, "Etterna Dan");
@@ -54,7 +58,7 @@ export const mount: Mount = (root, actions) => {
   const danTitle = h("h1", { class: "unseen", tabindex: -1 });
   const noDan = h("div", { class: "copy no-dan" }, h("p", { class: "big" }, "No dan yet"), h("p", {}));
   const rice = createLadder("rc", choose);
-  const hero = h("div", { class: "hero" }, danTitle, start, reading, noDan, rice.el);
+  const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, noDan, rice.el);
 
   const bar = h("div", { class: "bar", role: "progressbar", "aria-label": "Charts rated" }, h("i"));
   const rated = h("p", {});
@@ -99,7 +103,7 @@ export const mount: Mount = (root, actions) => {
   /** On the start page the text stands over the low steps; keep it clear of the ladder under it */
   function seat() {
     hero.style.minHeight = "";
-    const copy = kind === "start" ? start : kind === "reading" ? reading : null;
+    const copy = kind === "start" ? start : kind === "reading" ? reading : kind === "choose" ? chooser : null;
     if (!copy || hero.clientWidth < 900) return;
     const need = copy.offsetHeight + rice.heightAt(copy.offsetLeft + copy.offsetWidth) + 56;
     hero.style.minHeight = `max(${need}px, calc(100svh - ${top.offsetHeight}px))`;
@@ -171,7 +175,7 @@ export const mount: Mount = (root, actions) => {
     kind = state.kind;
     const result = kind === "result";
     ui.dataset.state = kind;
-    start.hidden = kind !== "start"; reading.hidden = kind !== "reading";
+    start.hidden = kind !== "start"; reading.hidden = kind !== "reading"; chooser.hidden = kind !== "choose";
     danTitle.hidden = who.hidden = share.hidden = over.hidden = lower.classList.toggle("bare", !result);
     list.el.hidden = !result;
     if (state.kind === "result") {
@@ -180,6 +184,8 @@ export const mount: Mount = (root, actions) => {
     } else {
       view = null;
       noDan.hidden = hint.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
+        h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
       if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from EtternaOnline` : "Reading your scores");
       setText(error, state.kind === "start" ? state.error ?? "" : "");
       error.hidden = !error.textContent;
@@ -189,7 +195,7 @@ export const mount: Mount = (root, actions) => {
     if (result && was !== "result") hero.style.minHeight = "";
     if (was && was !== kind) {
       scrollTo(0, 0);
-      (result ? danTitle : kind === "start" ? startTitle : reading.querySelector("h1")!).focus({ preventScroll: true });
+      (result ? danTitle : kind === "start" ? startTitle : kind === "choose" ? chooseTitle : reading.querySelector("h1")!).focus({ preventScroll: true });
     }
   };
 };

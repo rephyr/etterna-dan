@@ -23,6 +23,8 @@ export interface View {
 export type State =
   | { kind: "start"; error?: string }
   | { kind: "reading"; /** Player being fetched from EtternaOnline */ online?: string }
+  /** An Etterna folder with several profiles: the visitor picks one with pickProfile */
+  | { kind: "choose"; profiles: { name: string; scores: number; last: string }[] }
   | { kind: "result"; view: View };
 
 export interface Actions {

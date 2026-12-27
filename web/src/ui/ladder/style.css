@@ -224,7 +224,7 @@ body { margin: 0; }
   .ladder-ui .acts { margin-left: 0; width: 100%; }
   .ladder-ui .acts .btn { flex: 1 1 auto; justify-content: center; padding-inline: 8px; font-size: 14px; }
   .ladder-ui .acts { gap: 8px; }
-  .ladder-ui[data-state=start] .acts, .ladder-ui[data-state=reading] .acts { width: auto; margin-left: auto; }
+  .ladder-ui:is([data-state=start], [data-state=choose]) .acts, .ladder-ui[data-state=reading] .acts { width: auto; margin-left: auto; }
   .ladder-ui .copy .btn { flex: 1 1 100%; justify-content: center; }
   .ladder-ui .buttons { justify-self: stretch; }
   .ladder-ui .name .sub { display: grid; }
@@ -255,3 +255,8 @@ body { margin: 0; }
 .ladder-ui .by-name { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 12px; }
 .ladder-ui .by-name input { flex: 0 1 340px; min-width: 0; }
 @media (max-width: 560px) { .ladder-ui .by-name input { flex: 1 1 100%; font-size: 16px; } }
+.ladder-ui .people { list-style: none; margin: 0; padding: 0; width: min(100%, 640px); display: grid; gap: 10px; }
+.ladder-ui .people button { width: 100%; min-height: 56px; padding: 10px 18px; display: flex; flex-wrap: wrap; gap: 2px 20px; align-items: baseline; align-content: center; justify-content: space-between; text-align: left; cursor: pointer; background: #1a1224; border: 1px solid #6d5580; border-radius: 12px; }
+.ladder-ui .people button:hover, .ladder-ui .people button:focus-visible { border-color: var(--pink); }
+.ladder-ui .people strong { font-weight: 650; font-size: 1.1em; overflow-wrap: anywhere; min-width: 0; }
+.ladder-ui .people span { color: var(--soft); }
