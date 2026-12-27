@@ -7,7 +7,7 @@ import type { Actions, Mount, State } from "./contract.ts";
 
 export async function preview(mount: Mount) {
   const f = await (await fetch("/fixture.json")).json();
-  const base = { name: f.name, profiles: [f.name], names: { etterna: f.name }, profile: 0, result: f.result, days: f.history, progress: null, needsSongs: false, shared: false };
+  const base = { country: "FI", avatar: null, name: f.name, profiles: [f.name], names: { etterna: f.name }, profile: 0, result: f.result, days: f.history, progress: null, needsSongs: false, shared: false };
   const top = f.result.plays.filter((p: { status: string }) => p.status === "counts").sort((a: { dan: number }, b: { dan: number }) => b.dan - a.dan);
   const states: Record<string, State> = {
     start: { kind: "start" },

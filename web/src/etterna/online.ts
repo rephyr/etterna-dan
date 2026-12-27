@@ -34,7 +34,7 @@ async function ask<T>(path: string): Promise<T | null> {
   return r.json() as Promise<T>;
 }
 
-interface Page { data: (Row & { user?: { username?: string; country?: string | null } })[]; meta: { last_page: number } }
+interface Page { data: (Row & { user?: { username?: string; country?: string | null; avatar?: string | null } })[]; meta: { last_page: number } }
 export interface Online extends Profile { /** Two-letter code from the player's profile */ country: string | null }
 
 /** Keeps only the scores: a page is megabytes of artwork */
@@ -97,5 +97,5 @@ export async function readOnline(typed: string, oneByOne = false): Promise<Onlin
   const scores = new Map<string, Score>();
   for (const s of [first, ...rest].flatMap((p) => p?.scores ?? [])) scores.set(s.id, s);
   if (!scores.size) throw new Error(`${name} has no 4K scores on EtternaOnline.`);
-  return { name: first.user?.username ?? name, country: first.user?.country ?? null, scores: [...scores.values()] };
+  return { name: first.user?.username ?? name, country: first.user?.country ?? null, avatar: first.user?.avatar ?? null, scores: [...scores.values()] };
 }

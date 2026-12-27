@@ -1,12 +1,14 @@
 import "@fontsource/coiny";
 import "@fontsource-variable/maple-mono";
 import "./style.css";
-import type { Result, Skill } from "../../calc/player.ts";
+import { playsOver, type Result, type Skill } from "../../calc/player.ts";
 import { GAMES, SKILL_NAMES, type Game, type Mount, type Names, type Shown, type State, type View } from "../contract.ts";
 import { createBoard } from "./board.ts";
 import { createDays } from "./days.ts";
 import { count, day, h, plays, setText } from "./dom.ts";
 import { createLadder } from "./ladder.ts";
+import { countryName } from "./country.ts";
+import { avatar, colour, flag, GRADES } from "./person.ts";
 import { createList } from "./list.ts";
 import { fullName } from "./scale.ts";
 
@@ -129,7 +131,7 @@ export const mount: Mount = (root, actions) => {
   let acc = false, accuracy: { of: string; result: Result } | null = null, getting = "";
   const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", onclick: () => { acc = !!i; if (view) show(view, false); } }, text));
   const accSaid = h("p", { role: "status", hidden: true });
-  const kindBox = h("div", { class: "kind", hidden: true }, h("div", { class: "views", role: "group", "aria-label": "Dan or accuracy" }, ...kinds), accSaid);
+  const kindBox = h("div", { class: "measure", hidden: true }, h("div", { class: "views", role: "group", "aria-label": "Dan or accuracy" }, ...kinds), accSaid);
   /** The accuracy result of the player on the page, or null while it's on its way */
   function accuracyOf(name: string): Result | null {
     if (accuracy?.of === name) return accuracy.result;
@@ -143,14 +145,30 @@ export const mount: Mount = (root, actions) => {
     }
     return null;
   }
-  const rice = createLadder("rc", choose, [kindBox, filter], [noDan, hint, games]);
-  const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, rice.el);
+  const person = h("div", { class: "person", hidden: true });
+  const grades = h("p", { class: "grades", hidden: true });
+  const choices = h("div", { class: "choices" }, kindBox, filter);
+  const rice = createLadder("rc", choose, [choices], [noDan, grades, hint, games]);
+  const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, person, rice.el);
+  /** Picture, name in the player's colour, and flag; drawn again only when one of them changes */
+  function introduce(v: View, r: Result) {
+    const others = GAMES_OF.flatMap((g) => (v.names?.[g] && v.names[g] !== v.name ? [`${v.names[g]} on ${g === "etterna" ? "EtternaOnline" : GAMES[g]}`] : []));
+    const key = JSON.stringify([v.name, v.avatar, v.country, others]);
+    if (person.dataset.key !== key) {
+      person.dataset.key = key;
+      person.replaceChildren(avatar(v.name, v.avatar), h("div", {}, h("p", { class: "called" }, v.name),
+        h("p", { class: "from" }, flag(v.country), v.country ? h("span", {}, countryName(v.country)) : null, ...others.map((o) => h("span", {}, o)))));
+    }
+    colour(person, r.rice.dan, playsOver(r));
+    person.hidden = false;
+  }
 
   const lnNote = h("p", { class: "note" });
   const ln = createLadder("ln", choose, [h("h2", { id: "ln-h" }, "Long notes")], [lnNote]);
   const lnSection = h("section", { class: "long", "aria-labelledby": "ln-h" }, ln.el);
   const list = createList((id) => { skill = id; if (view) show(view, false); }, actions.spread);
   const days = createDays();
+  const GAMES_OF = Object.keys(GAMES) as Game[];
   const point = (name: string, text: string) => h("div", {}, h("dt", {}, name), h("dd", {}, text));
   const howSection = h("section", { class: "how", id: "how", "aria-labelledby": "how-h" }, h("h1", { id: "how-h", tabindex: -1 }, "How it works"),
     h("dl", {},
@@ -163,6 +181,7 @@ export const mount: Mount = (root, actions) => {
         point("Several games", "Each skill takes your 20 best charts from any of your games. The same chart played in two games counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through. You can look at the games together or one at a time.")] : []),
       ...(board ? [point("Leaderboard", "Players add themselves by logging in with osu!, or with a code in their EtternaOnline bio, and each has one row. The scores and country come from there, so a dan can't be made up. A row updates when its player's dan is looked up, at most once an hour. Players who connected both games are ranked by both together. Rough means more than a fifth of the scores are on charts this site doesn't know."),
         point("Accuracy leaderboard", "Etterna scores only. Your accuracy dan is the average of your 20 best runs of 99% or more, on different charts. A run is worth the chart's dan plus what its accuracy adds: 1.7 for 99%, 3.3 for a AAA, about 7.5 for a AAAA, and 9.9 at most. The steps were measured from 9,500 runs of 15 players, by how much easier a chart has to be before the same player hits it that tight. UR is ten times the standard deviation of your hits in ms, measured from the replays of your 20 most accurate charts with 200 notes or more.")] : []),
+      point("Colours", "A name has the colour of its dan. With plays worth the next dan or higher, the end of the name turns to the next colour, further the more of them there are."),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
   const lower = h("div", { class: "lower" }, list.el, days.el);
@@ -225,7 +244,8 @@ export const mount: Mount = (root, actions) => {
     const filled = (k: Skill): Skill => ({ ...k, have: Math.min(k.need, Math.max(k.have, all.filter((p) => p.skills[0] === k.id && (p.status === "counts" || p.status === "outside")).length)) });
     const several = v.profiles.length > 1 && !v.shared;
     setText(who, v.shared ? `${v.name}'s result` : [...new Set([v.name, ...Object.values(v.names ?? {})])].join(", "));
-    who.hidden = several; profile.hidden = !several;
+    who.hidden = true; profile.hidden = !several;
+    introduce(v, cleaned ?? v.result);
     const names = v.profiles.join("\n");
     if (several && profile.dataset.key !== names) {
       profile.dataset.key = names;
@@ -251,17 +271,18 @@ export const mount: Mount = (root, actions) => {
       setText(hint, `${name} holds it down. A play worth over ${over.toFixed(2)} (${fullName(over, "rc")}) on a new ${name.toLowerCase()} chart raises it.`);
     }
 
+    const g = cleaned?.grades, won = g ? GRADES.map(([name]) => [name, g[name.toLowerCase() as keyof typeof g]] as const).filter(([, n]) => n) : [];
+    grades.hidden = !won.length;
+    grades.replaceChildren(...won.map(([name, n]) => h("span", { class: name }, h("strong", {}, count(n)), ` ${name}`)));
     if (cleaned) {
-      const g = cleaned.grades!, some = ([["AAAAA", g.aaaaa], ["AAAA", g.aaaa], ["AAA", g.aaa]] as const).filter(([, n]) => n).map(([name, n]) => `${count(n)} ${name}${n === 1 ? "" : "s"}`);
       const least = all.filter((p) => p.status === "counts").sort((a, b) => a.dan! - b.dan!);
       hint.hidden = false;
-      setText(hint, `${some.length ? `${some.join(", ")}. ` : ""}${least.length >= 20 ? `A run worth over ${least[0].dan!.toFixed(2)} (${fullName(least[0].dan!, "rc")}) on a new chart raises it.` : "It takes your 20 best runs of 99% or more."}`);
+      setText(hint, least.length >= 20 ? `A run worth over ${least[0].dan!.toFixed(2)} (${fullName(least[0].dan!, "rc")}) on a new chart raises it.` : "It takes your 20 best runs of 99% or more.");
     }
 
-    const credited = all.filter((p) => p.side === "ln" && p.dan != null).length;
-    lnSection.hidden = l.dan == null && !credited;
+    lnSection.hidden = l.dan == null;
     if (!lnSection.hidden) {
-      setText(lnNote, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : all.every((p) => p.score.osu) ? "Its own ladder, LN 1 to 17." : "Rougher than your dan, because Etterna doesn't record releases.");
+      setText(lnNote, all.every((p) => p.score.osu) ? "Its own ladder, LN 1 to 17." : "Rougher than your dan, because Etterna doesn't record releases.");
       ln.set({ dan: l.dan, skills: l.skills.map(filled), selected: skill }, false);
     }
 
@@ -309,14 +330,15 @@ export const mount: Mount = (root, actions) => {
     const result = kind === "result";
     ui.dataset.state = kind;
     start.hidden = kind !== "start"; reading.hidden = kind !== "reading"; chooser.hidden = kind !== "choose";
-    danTitle.hidden = who.hidden = share.hidden = over.hidden = lower.hidden = !result;
+    who.hidden = true;
+    danTitle.hidden = share.hidden = over.hidden = lower.hidden = !result;
     if (state.kind === "result") {
       if (was !== "result") { skill = ""; list.reset(); }
       show(state.view, was !== "result");
     } else {
       view = null;
       board?.me(undefined);
-      noDan.hidden = hint.hidden = kindBox.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      person.hidden = grades.hidden = noDan.hidden = hint.hidden = kindBox.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
         h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
       if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from ${state.from}` : "Reading your scores");

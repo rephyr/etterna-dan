@@ -4,7 +4,7 @@
 
 import type { Score } from "../etterna/xml.ts";
 import { accuracyFromJudges, type OsuAccuracy } from "./accuracy.ts";
-import type { Side } from "./labels.ts";
+import { countOver, type Side } from "./labels.ts";
 
 export interface ChartRate { dan: number | null; side: Side; tiles: string[]; vibro: boolean; vibroShare: number }
 export interface Chart { notes: number; eligible: boolean; at(rate: number): ChartRate | null }
@@ -38,6 +38,9 @@ export interface Play {
 }
 export interface Skill { id: string; dan: number | null; have: number; need: number; /** The least of the counted plays: a play worth more raises the skill */ floor: number | null }
 export interface Ladder { side: Side; dan: number | null; skills: Skill[] }
+/** Plays that count and are worth a higher dan than the player's own, one a chart */
+export const playsOver = (r: Result) => countOver(r.plays.filter((p) => p.status === "counts" && p.side === "rc" && p.dan != null).map((p) => p.dan!), r.rice.dan);
+
 export interface Result { plays: Play[]; rice: Ladder; ln: Ladder; unknown: Score[]; /** Set when the dans are for accuracy: charts with each grade or better */ grades?: { aaa: number; aaaa: number; aaaaa: number } }
 
 const WINDOW = 20, QUORUM = 4;

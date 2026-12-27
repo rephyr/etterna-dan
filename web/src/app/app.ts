@@ -85,11 +85,13 @@ export function start(root: HTMLElement, mount: Mount) {
   };
   const render = () => {
     if (!result) return show({ kind: "start" });
+    const all = (Object.keys(GAMES) as Game[]).flatMap((g) => of(g) ?? []);
     show({ kind: "result", view: {
       name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result: inView()!, days, progress,
       needsSongs: FILES && result.unknown.some((s) => !s.osu) && !found?.songs,
       games: games ? { show: shown, dans: { both: games.both.rice.dan, ...Object.fromEntries((Object.keys(GAMES) as Game[]).filter(of).map((g) => [g, games![g].rice.dan])) } } : undefined,
       shared: false, error: problem, names: names(),
+      avatar: all.find((p) => p.avatar)?.avatar, country: all.find((p) => p.country)?.country,
     } });
   };
   const remember = () => keep({ online, added, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);

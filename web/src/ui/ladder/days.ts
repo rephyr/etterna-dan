@@ -40,7 +40,7 @@ export function createDays() {
   function layout() {
     const W = chart.clientWidth;
     if (!W || !days.length) return;
-    const H = W < 700 ? 260 : 340;
+    const H = W < 700 ? 280 : 400;
     const left = 66, right = 12, top = 10;
     bottom = H - 30;
     const all = days.flatMap((d) => (d.dan == null ? [d.level] : [d.level, d.dan]));

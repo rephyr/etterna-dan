@@ -24,6 +24,9 @@ export interface View {
   needsSongs: boolean;
   /** Someone else's shared result: `result.plays` holds only a few of the best plays, `days` is empty, no share or profile controls */
   shared: boolean;
+  /** Picture and country from the first of the games that has them */
+  avatar?: string | null;
+  country?: string | null;
   /** The names the scores were fetched by; empty when they are from files */
   names?: Names;
   /** Set when the player has several games here: which one `result` is of, and the dan of each choice */
@@ -44,8 +47,12 @@ export interface Entry {
   name: string;
   /** Two-letter code from EtternaOnline or osu! */
   country: string | null;
+  /** Address of the picture on EtternaOnline or osu! */
+  avatar?: string | null;
   /** Null while an osu! player's charts are being rated */
   dan: number | null;
+  /** How many of the plays behind the dan are worth a higher one */
+  over?: number;
   /** On the board with an osu! name alone: everything here is from osu! */
   only?: "osu";
   /** Jack, tech, speed, stamina */
@@ -58,9 +65,9 @@ export interface Entry {
   /** When it was worked out, in ms */
   at: number;
   /** The connected osu! account; `waiting` while its charts are being rated */
-  osu?: { name: string; dan: number | null; skills?: (number | null)[]; waiting?: boolean };
+  osu?: { name: string; dan: number | null; over?: number; skills?: (number | null)[]; waiting?: boolean };
   /** From the plays of both games together; `dan` and `skills` above are Etterna's */
-  both?: { dan: number | null; skills: (number | null)[] };
+  both?: { dan: number | null; over?: number; skills: (number | null)[] };
 }
 
 /** A player's own row on the leaderboard. Logging in is with osu!, or with a code in the EtternaOnline bio. */

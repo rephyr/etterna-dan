@@ -3,6 +3,7 @@ import type { Side } from "../../calc/labels.ts";
 import type { Play, Result, Status } from "../../calc/player.ts";
 import { explain, SKILL_NAMES } from "../contract.ts";
 import { count, day, h, plays as nPlays, setText } from "./dom.ts";
+import { gradeOf } from "./person.ts";
 import { fullName, tint } from "./scale.ts";
 
 const narrow = matchMedia("(max-width: 640px)");
@@ -85,7 +86,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
       h("div", { class: "c song", role: "cell", title: [song, pack, steps].filter(Boolean).join(", ") }, h("strong", {}, song || "Untitled"), h("span", {}, pack)),
       h("div", { class: "c rate", role: "cell" }, `${(rate / 100).toFixed(2)}x`),
       h("div", { class: "c kind", role: "cell" }, title(p.skills.map(skillName).join(", ") || " ")),
-      h("div", { class: "c acc", role: "cell", "data-name": p.score.osu ? "" : "Etterna", hidden: allOsu }, p.score.osu ? "" : clean ? `${(Math.floor(wife * 1e5) / 1e3).toFixed(3)}%` : pct(wife)),
+      h("div", { class: `c acc ${p.score.osu ? "" : gradeOf(wife)}`, role: "cell", title: gradeOf(wife), "data-name": p.score.osu ? "" : "Etterna", hidden: allOsu }, p.score.osu ? "" : clean ? `${(Math.floor(wife * 1e5) / 1e3).toFixed(3)}%` : pct(wife)),
       clean ? urOf(p) : h("div", { class: "c acc", role: "cell", "data-name": "osu!" }, (p.exact ? "" : "~") + pct(p.osu)),
       danCell("chart", p.chartDan, p.side, "chart"),
       danCell("worth", p.dan, p.side, "worth"),
@@ -172,7 +173,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
         newest = [...to.plays].sort((a, b) => (a.score.when < b.score.when ? 1 : a.score.when > b.score.when ? -1 : 0));
         const ids = [...to.rice.skills, ...to.ln.skills].map((s) => s.id);
         windows = new Map(ids.map((id) => [id, windowOf(to.plays, id, !!to.grades)]));
-        const ln = to.plays.some((p) => p.side === "ln");
+        const ln = to.ln.dan != null;
         const shownIds = ["", ...to.rice.skills.map((s) => s.id), ...(ln ? to.ln.skills.map((s) => s.id) : [])];
         if (chips.dataset.key !== shownIds.join()) {
           chips.dataset.key = shownIds.join();

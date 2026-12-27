@@ -2,14 +2,16 @@
 import type { Actions, Entry, Shown } from "../contract.ts";
 import { count, h, setText } from "./dom.ts";
 import { ACCURACY } from "../../calc/labels.ts";
+import { countryName } from "./country.ts";
+import { avatar, colour, flag } from "./person.ts";
 import { fullName, tint } from "./scale.ts";
 
 type Game = "etterna" | "osu";
 /** A player's dan and skills, from both games together or from one; null when they aren't in that list */
-function standing(p: Entry, show: Shown): { dan: number | null; skills: (number | null)[] } | null {
+function standing(p: Entry, show: Shown): { dan: number | null; over?: number; skills: (number | null)[] } | null {
   if (show === "both") return p.both ?? p;
   if (show === "etterna") return p.only ? null : p;
-  return p.osu ? { dan: p.osu.dan, skills: p.osu.skills ?? [null, null, null, null] } : null;
+  return p.osu ? { dan: p.osu.dan, over: p.osu.over, skills: p.osu.skills ?? [null, null, null, null] } : null;
 }
 /** The same name can be someone else in the other game */
 const keyOf = (p: Entry) => (p.only ? `osu:${p.name}` : p.name);
@@ -18,11 +20,6 @@ const OLD = 3600e3;
 const PAGE = 25, ALL = "", NONE = "--";
 /** A dan with more than this share of its scores on unknown charts is marked as rough */
 const ROUGH = 0.2;
-const names = new Intl.DisplayNames(["en"], { type: "region" });
-export function countryName(code: string | null): string {
-  if (!code) return "No country";
-  try { return names.of(code) ?? code; } catch { return code; }
-}
 const saved = { get: () => { try { return localStorage.getItem("country"); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem("country", v); } catch { /* private window */ } } };
 
 export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry, accuracy: boolean) => void) {
@@ -204,11 +201,13 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
       const at = standing(p, show)!;
       return [dan(at.dan, "", true), ...["Jack", "Tech", "Speed", "Stamina"].map((label, i) => dan(at.skills[i], label))];
     };
-    return h("div", { class: isMine(p) ? "row mine" : "row", role: "row" },
+    const face = acc ? { dan: p.acc!.dan, over: p.acc!.over } : standing(p, show)!;
+    const row = h("div", { class: isMine(p) ? "row mine" : "row", role: "row" },
       h("div", { class: "c place", role: "cell" }, String(place)),
-      h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p, acc) }, p.name), acc ? null : games(p)),
-      h("div", { class: "c from", role: "cell" }, countryName(p.country)),
+      h("div", { class: "c who", role: "cell" }, avatar(p.name, p.avatar), h("div", { class: "called" }, h("span", { class: "named" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p, acc) }, p.name), flag(p.country)), acc ? null : games(p))),
       ...(acc ? cleanCells(p.acc!, dan) : cells()));
+    colour(row, face.dan, face.over);
+    return row;
   }
 
   function cleanCells(c: NonNullable<Entry["acc"]>, dan: (v: number | null, label: string, big?: boolean) => HTMLElement) {
@@ -216,15 +215,13 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     const ur = h("div", { class: "c ur", role: "cell", "data-name": "UR" }, ...(ms == null ? [need > have ? "being measured" : "-"] : [h("strong", {}, (ms * 10).toFixed(1)), h("span", {}, `${ms.toFixed(2)} ms`)]));
     if (ms != null && have < need) ur.title = `${have} of ${need} replays measured`;
     return [dan(c.dan, "", true), ...BY.slice(1, 5).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; }), ur,
-      h("div", { class: "c grades", role: "cell" }, ...([["AAAAA", c.aaaaa], ["AAAA", c.aaaa], ["AAA", c.aaa]] as const).filter(([, n]) => n).map(([g, n]) => h("span", {}, `${count(n)} ${g}`)))];
+      h("div", { class: "c grades", role: "cell" }, ...([["AAAAA", c.aaaaa], ["AAAA", c.aaaa], ["AAA", c.aaa]] as const).filter(([, n]) => n).map(([g, n]) => h("span", { class: g }, h("strong", {}, count(n)), ` ${g}`)))];
   }
 
-  /** Each game's own dan, for players with both */
+  /** The games the player is here with */
   function games(p: Entry) {
     if (!p.osu) return api.osu ? h("span", { class: "both" }, "Etterna") : null;
-    if (p.only) return h("span", { class: "both" }, p.osu.waiting ? "osu! being rated" : "osu!");
-    const alone = (v: number) => `${fullName(v, "rc")} ${v.toFixed(2)}`;
-    return h("span", { class: "both" }, h("span", {}, `Etterna ${alone(p.dan!)}`), h("span", {}, p.osu.waiting ? "osu! being rated" : `osu! ${p.osu.dan == null ? "no dan yet" : alone(p.osu.dan)}`));
+    return h("span", { class: "both" }, `${p.only ? "" : "Etterna and "}osu!${p.osu.waiting ? " (being rated)" : ""}`);
   }
 
   let account: string | undefined;
@@ -244,10 +241,9 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     pick.replaceChildren(h("option", { value: ALL }, `All countries (${count(listed.length)})`), ...codes.map((c) => h("option", { value: c }, `${label(c)} (${count(per.get(c)!)})`)));
     pick.value = country;
     const list = country === ALL ? listed : listed.filter((p) => (p.country ?? NONE) === country);
-    body.classList.toggle("one", country !== ALL);
     body.classList.toggle("clean", acc);
     body.replaceChildren(...(list.length
-      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", "Country", acc ? "Accuracy dan" : "Dan", "Jack", "Tech", "Speed", "Stamina", ...(acc ? ["UR", "AAAs"] : [])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
+      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", acc ? "Accuracy dan" : "Dan", "Jack", "Tech", "Speed", "Stamina", ...(acc ? ["UR", "AAAs"] : [])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
       : [h("p", { class: "none" }, listed.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
     more.hidden = list.length <= shown;
   }

@@ -22,7 +22,7 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
   const sub = h("span", { class: "sub" }, value, away);
   const label = h("div", { class: "name", "aria-hidden": "true" }, big, sub);
   const stage = h("div", { class: "stage" }, base, fill);
-  const about = h("div", { class: "about" }, ...before, label, ...after);
+  const about = h("div", { class: "about" }, ...before, h("div", { class: "says" }, label, h("div", { class: "aside" }, ...after)));
   const skillsBox = h("div", { class: "skills", role: "group", "aria-label": side === "ln" ? "Long note skills" : "Skills" });
   const el = h("div", { class: `ladder ${side}` }, about, stage, skillsBox);
 

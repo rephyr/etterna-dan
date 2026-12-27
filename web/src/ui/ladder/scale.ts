@@ -5,8 +5,8 @@ export const topOf = (side: Side) => (side === "ln" ? LN_TOP : RICE.length);
 /** 0 to 1 along the ladder; a dan's step reaches half a level to each side */
 export const along = (dan: number, side: Side) => Math.max(0, Math.min(1, (dan - 0.5) / topOf(side)));
 
-// mint, sky, lilac, pink, red, gold: [level, lightness, chroma, hue]
-const RAMP = [[1, 0.86, 0.105, 165], [6, 0.82, 0.1, 228], [10, 0.77, 0.12, 292], [13, 0.78, 0.145, 342], [17, 0.71, 0.165, 380], [20, 0.86, 0.13, 446]];
+// mint, sky, lilac, pink, coral, orange, gold, pale gold: [level, lightness, chroma, hue]. From Alpha up each dan has a colour of its own.
+const RAMP = [[1, 0.86, 0.105, 165], [6, 0.82, 0.1, 228], [10, 0.77, 0.12, 288], [12, 0.76, 0.15, 322], [13, 0.78, 0.15, 346], [14, 0.72, 0.17, 374], [16, 0.76, 0.16, 410], [18, 0.86, 0.15, 448], [20, 0.95, 0.06, 460]];
 
 /** Lightness, chroma and hue as CSS variables, so a stylesheet can dim them */
 export function tint(el: HTMLElement | SVGElement, dan: number, side: Side) {
@@ -14,6 +14,13 @@ export function tint(el: HTMLElement | SVGElement, dan: number, side: Side) {
   el.style.setProperty("--l", l.toFixed(3));
   el.style.setProperty("--c", c.toFixed(3));
   el.style.setProperty("--h", hue.toFixed(1));
+}
+/** The colour one dan up, for a name that leans there */
+export function tintNext(el: HTMLElement, dan: number) {
+  const [l, c, hue] = ramp(Math.round(dan) + 1, "rc");
+  el.style.setProperty("--l2", l.toFixed(3));
+  el.style.setProperty("--c2", c.toFixed(3));
+  el.style.setProperty("--h2", hue.toFixed(1));
 }
 function ramp(dan: number, side: Side) {
   const top = topOf(side);

@@ -34,10 +34,12 @@ export function compact(scores: ApiScore[]): OsuPlay[] {
   });
 }
 
-export function toProfile(p: Pick<OsuPlayer, "name" | "plays">): Profile {
+export const osuAvatar = (id: number) => `https://a.ppy.sh/${id}`;
+
+export function toProfile(p: Pick<OsuPlayer, "name" | "plays"> & Partial<OsuPlayer>): Profile {
   if (!p.plays.length) throw new Error(`${p.name} has no 4K plays in their osu!mania top 200.`);
   return {
-    name: p.name,
+    name: p.name, country: p.country, ...(p.id ? { avatar: osuAvatar(p.id) } : {}),
     scores: p.plays.map(([id, title, version, artist, rate, when, judges, changed]): Score => ({
       id: `osu${id}-${rate}`, chart: `osu${id}`, song: `${title} ${version.startsWith("[") ? version : `[${version}]`}`, pack: artist, steps: "", rate, when: when.replace("T", " ").replace("Z", ""),
       wife: NaN, judges, passed: true, valid: !changed, osu: true, title,

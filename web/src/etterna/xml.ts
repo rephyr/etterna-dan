@@ -20,7 +20,7 @@ export interface Score {
   /** osu! star rating at this rate, when it is known */
   stars?: number;
 }
-export interface Profile { name: string; scores: Score[]; /** From osu!'s own scores.db */ files?: boolean }
+export interface Profile { name: string; scores: Score[]; /** From osu!'s own scores.db */ files?: boolean; /** Two-letter code */ country?: string | null; /** Address of the player's picture */ avatar?: string | null }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const plain = (s: string) => s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, e: string) =>

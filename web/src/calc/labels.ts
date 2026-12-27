@@ -4,6 +4,9 @@ export const LN_TOP = 17;
 /** Names of the accuracy dans: the same for now, their own ones go here */
 export const ACCURACY = RICE;
 
+/** How many of the plays that make a dan are worth a higher one: a Gamma's Deltas */
+export const countOver = (plays: number[], dan: number | null) => (dan == null ? 0 : plays.filter((d) => danName(d, "rc").level > danName(dan, "rc").level).length);
+
 export interface DanName { level: number; name: string; /** "--", "-", "", "+" or "++" */ step: string }
 
 /** 12.85 is Gamma-: the nearest level, and how far from its middle */

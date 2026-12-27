@@ -1,5 +1,6 @@
 // The accuracy leaderboard: a dan for how hard and how clean a player's runs are, the spread of their hits, and grades.
 import type { Score } from "../etterna/xml.ts";
+import { countOver } from "./labels.ts";
 import { rate, RICE_SKILLS, type Chart, type Play, type Result, type Skill } from "./player.ts";
 
 /** Etterna's own grades, as shares of the most points a chart gives */
@@ -15,6 +16,8 @@ export interface Clean {
   dan: number | null;
   /** The same for jack, tech, speed and stamina charts alone */
   skills: (number | null)[];
+  /** How many of those 20 are worth a higher dan than their mean */
+  over?: number;
   /** The run worth the most */
   top: { song: string; rate: number; wife: number; dan: number } | null;
   /** Charts with each grade or better, at any rate; the ones this site doesn't know are in it too */
@@ -90,6 +93,7 @@ export function clean(scores: Score[], chart: (key: string) => Chart | undefined
   return {
     dan: mean(all),
     skills: RICE_SKILLS.map((id) => mean(best(rated.filter((r) => r.skills.includes(id))))),
+    over: countOver(all.map((r) => r.dan), mean(all)),
     top: top ? { song: top.score.song, rate: top.score.rate, wife: top.score.wife, dan: round(top.dan) } : null,
     aaa: over(AAA), aaaa: over(AAAA), aaaaa: over(AAAAA),
     tight: [...tight.values()].sort((a, b) => b.wife - a.wife).slice(0, BEST).map((s) => s.online!),
