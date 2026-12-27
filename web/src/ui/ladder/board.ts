@@ -4,6 +4,7 @@ import { count, h, setText } from "./dom.ts";
 import { ACCURACY } from "../../calc/labels.ts";
 import { countryName } from "./country.ts";
 import { avatar, colour, flag } from "./person.ts";
+import { danIcon } from "./icon.ts";
 import { fullName, tint } from "./scale.ts";
 
 type Game = "etterna" | "osu";
@@ -191,7 +192,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     const dan = (v: number | null, label: string, big = false) => {
       const cell = h("div", { class: big ? "c worth" : "c skill-dan", role: "cell", "data-name": label });
       if (v == null) { cell.append("-"); return cell; }
-      const b = h("b", {}, fullName(v, "rc", acc ? ACCURACY : undefined));
+      const b = h("b", {}, big && danIcon(v, "rc", true), fullName(v, "rc", acc ? ACCURACY : undefined));
       tint(b, v, "rc");
       cell.append(b, h("span", {}, v.toFixed(2) + (big && p.unknown > p.scores * ROUGH ? " rough" : "")));
       if (big && p.unknown > p.scores * ROUGH) cell.title = `${count(p.unknown)} of ${count(p.scores)} scores are on charts this site doesn't know`;

@@ -1,8 +1,9 @@
 // The ladder: the dan by name, the steps filled up to it, and its skills under them.
-import { RICE, type Side } from "../../calc/labels.ts";
+import { danName, RICE, type Side } from "../../calc/labels.ts";
 import type { Skill } from "../../calc/player.ts";
 import { SKILL_NAMES } from "../contract.ts";
 import { h, setText } from "./dom.ts";
+import { danIcon } from "./icon.ts";
 import { along, fullName, next, tint, topOf } from "./scale.ts";
 
 export type Mode = "start" | "result";
@@ -18,9 +19,9 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
     return el;
   }));
   const base = row("base"), fill = row("fill");
-  const big = h("span", { class: "big" }), value = h("span", {}), away = h("span", { class: "away" });
+  const badge = h("span", { class: "badge" }), big = h("span", { class: "big" }), value = h("span", {}), away = h("span", { class: "away" });
   const sub = h("span", { class: "sub" }, value, away);
-  const label = h("div", { class: "name", "aria-hidden": "true" }, big, sub);
+  const label = h("div", { class: "name", "aria-hidden": "true" }, badge, h("div", {}, big, sub));
   const stage = h("div", { class: "stage" }, base, fill);
   const about = h("div", { class: "about" }, ...before, h("div", { class: "says" }, label, h("div", { class: "aside" }, ...after)));
   const skillsBox = h("div", { class: "skills", role: "group", "aria-label": side === "ln" ? "Long note skills" : "Skills" });
@@ -45,6 +46,8 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
     const now = Math.min(steps - 1, Math.floor(along(v, side) * steps));
     [...base.children].forEach((c, i) => c.classList.toggle("now", i === now));
     const up = done ? next(v, side) : null;
+    const level = String(danName(v, side).level);
+    if (badge.dataset.level !== level) { badge.dataset.level = level; badge.replaceChildren(danIcon(v, side)); }
     setText(big, fullName(v, side));
     setText(value, `${word} ${v.toFixed(2)}`);
     setText(away, up ? `${up.away.toFixed(2)} to ${up.name}` : "\u00a0");
@@ -97,6 +100,8 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
     const selected = to.selected;
     ({ dan, skills } = to);
     mode = "result";
+    // an accuracy page has a skill more than the others
+    for (const [id, b] of buttons) if (!skills.some((k) => k.id === id)) { b.el.remove(); buttons.delete(id); }
     for (const k of skills) {
       let b = buttons.get(k.id);
       if (!b) {

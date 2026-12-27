@@ -126,6 +126,18 @@ body { margin: 0; }
 .ladder-ui p.called, .ladder-ui .named button { width: fit-content; }
 .ladder-ui .tinted :is(.named button, p.called)::selection { color: var(--ink); }
 
+/* dan icons */
+.ladder-ui .icon { display: block; flex: none; overflow: visible; }
+.ladder-ui .icon .plate { fill: oklch(.23 calc(var(--c) * .55) var(--h)); stroke: oklch(var(--l) var(--c) var(--h)); stroke-linejoin: round; }
+.ladder-ui .icon .inner { fill: none; stroke: oklch(var(--l) var(--c) var(--h)); stroke-width: 1.8; opacity: .7; }
+.ladder-ui .icon :is(.stud, .glyph) { fill: oklch(var(--l) var(--c) var(--h)); }
+.ladder-ui .name { display: flex; align-items: center; gap: clamp(16px, 1.8vw, 32px); }
+.ladder-ui .badge .icon { width: clamp(88px, 8.6vw, 164px); height: auto; aspect-ratio: 1; }
+.ladder-ui .ln .badge .icon { width: clamp(60px, 4.6vw, 92px); }
+.ladder-ui b:has(.icon) { display: inline-flex; align-items: center; gap: .4em; }
+.ladder-ui b .icon { width: 26px; height: 26px; }
+.ladder-ui .board .row b .icon { width: 36px; height: 36px; }
+
 /* grades, in Etterna's colours */
 .ladder-ui .AAA { color: #f0c02c; }
 .ladder-ui .AAAA { color: #6fcfff; }
@@ -178,8 +190,8 @@ body { margin: 0; }
 .ladder-ui :is(.views, .chips) button[aria-pressed=true] { background: #d9bdfa; color: var(--ink); font-weight: 600; }
 .ladder-ui .tools input { flex: 1 1 190px; max-width: 280px; min-width: 0; }
 
-.ladder-ui .row { display: grid; align-items: baseline; align-content: center; column-gap: 24px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid #241930;
-  grid-template-columns: minmax(200px, 3.4fr) minmax(54px, .6fr) minmax(112px, 1.1fr) minmax(76px, .8fr) minmax(72px, .8fr) minmax(134px, 1.2fr) minmax(148px, 1.3fr) minmax(104px, .8fr); }
+.ladder-ui .row { display: grid; align-items: center; align-content: center; column-gap: 24px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid #241930;
+  grid-template-columns: minmax(200px, 3.4fr) minmax(54px, .6fr) minmax(112px, 1.1fr) minmax(76px, .8fr) minmax(72px, .8fr) minmax(130px, 1.1fr) minmax(178px, 1.5fr) minmax(104px, .8fr); }
 .ladder-ui .row .why { grid-column: 1 / -1; color: #d8cade; }
 .ladder-ui .others .row:not(.head) { padding: 10px 0; }
 .ladder-ui .row:not(.head):hover { background: #150d1d; }
@@ -190,6 +202,7 @@ body { margin: 0; }
 .ladder-ui .song span { color: var(--soft); font-size: 14px; flex: 1 1000 0; }
 .ladder-ui :is(.kind, .date, .why) { color: var(--soft); font-size: 14px; line-height: 1.4; }
 .ladder-ui :is(.chart, .worth) { display: flex; gap: 9px; align-items: baseline; }
+.ladder-ui .row:not(.head) .worth { align-items: center; }
 .ladder-ui :is(.chart, .worth) span { color: var(--soft); font-size: 14px; }
 .ladder-ui .worth b { font-size: 19px; }
 .ladder-ui .none { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 24px 0; }
@@ -296,9 +309,9 @@ body { margin: 0; }
 .ladder-ui .board .tools input { flex: 0 1 240px; }
 .ladder-ui .board .said { text-align: left; min-height: 1.55em; margin-bottom: 8px; }
 .ladder-ui .board .said.bad { color: #ffb3b8; }
-.ladder-ui .board .row { align-items: center; padding: 14px 0; grid-template-columns: 36px minmax(230px, 2fr) minmax(170px, 1.3fr) repeat(4, minmax(100px, 1fr)); }
+.ladder-ui .board .row { align-items: center; padding: 14px 0; grid-template-columns: 36px minmax(230px, 2fr) minmax(216px, 1.6fr) repeat(4, minmax(100px, 1fr)); }
 .ladder-ui .board .row.head { padding: 6px 0; }
-.ladder-ui .board .clean .row { grid-template-columns: 36px minmax(212px, 2.9fr) minmax(136px, 1.5fr) repeat(5, minmax(76px, 1fr)) 80px 88px; column-gap: 14px; }
+.ladder-ui .board .clean .row { grid-template-columns: 36px minmax(212px, 2.6fr) minmax(158px, 2fr) repeat(5, minmax(76px, 1fr)) 80px 88px; column-gap: 14px; }
 .ladder-ui .board .clean .who button { font-size: 20px; }
 .ladder-ui .board .clean .row:not(.head) .worth { flex-wrap: wrap; gap: 0 9px; }
 .ladder-ui .board .row:not(.head) .worth b { font-size: 24px; }
@@ -325,6 +338,7 @@ body { margin: 0; }
   .ladder-ui .board .row .worth { grid-column: 3; grid-row: 1; }
   .ladder-ui .who:not(.head *) { gap: 14px; }
   .ladder-ui .board .row .who button { font-size: 19px; }
+  .ladder-ui .who .both { white-space: nowrap; }
   .ladder-ui .board .row:not(.head) .worth { display: grid; justify-items: end; gap: 0; }
   .ladder-ui .board .row:not(.head) .worth b { font-size: 20px; }
   .ladder-ui .board .row .skill-dan { display: none; }
@@ -336,6 +350,12 @@ body { margin: 0; }
 @media (max-width: 640px) {
   .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }
   .ladder-ui .board .join input { flex: 1 1 0; }
+  .ladder-ui .board .row:not(.head), .ladder-ui .board .clean .row:not(.head) { grid-template-columns: 18px 1fr auto; }
+  .ladder-ui .board .row .who button, .ladder-ui .board .clean .row .who button { font-size: 17px; }
+  .ladder-ui .named { gap: 8px; }
+  .ladder-ui .named .flag { width: 21px; height: 14px; }
+  .ladder-ui .board .row b .icon { width: 26px; height: 26px; }
+  .ladder-ui .board .row:not(.head) .worth b { font-size: 18px; }
 }
 .ladder-ui .from-osu .row { grid-template-columns: minmax(200px, 1fr) 54px 116px 78px 134px 152px 108px; }
 .ladder-ui .copy .views { margin-bottom: -4px; }

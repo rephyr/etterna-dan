@@ -3,6 +3,7 @@ import type { Side } from "../../calc/labels.ts";
 import type { Play, Result, Status } from "../../calc/player.ts";
 import { explain, SKILL_NAMES } from "../contract.ts";
 import { count, day, h, plays as nPlays, setText } from "./dom.ts";
+import { danIcon } from "./icon.ts";
 import { gradeOf } from "./person.ts";
 import { fullName, tint } from "./scale.ts";
 
@@ -30,7 +31,7 @@ function windowOf(plays: Play[], id: string, every = false): Set<Play> {
 function danCell(cls: string, dan: number | null, side: Side | null, name: string) {
   const cell = h("div", { class: `c ${cls}`, role: "cell", "data-name": name });
   if (dan == null || !side) return cell;
-  const b = h("b", {}, fullName(dan, side));
+  const b = h("b", {}, cls === "worth" && danIcon(dan, side, true), fullName(dan, side));
   tint(b, dan, side);
   cell.append(b, h("span", {}, dan.toFixed(2)));
   return cell;
