@@ -24,7 +24,7 @@ function ramp(dan: number, side: Side) {
   return [1, 2, 3].map((k) => a[k] + (b[k] - a[k]) * t);
 }
 
-export const fullName = (dan: number, side: Side) => { const d = danName(dan, side); return d.name + d.step; };
+export const fullName = (dan: number, side: Side, names?: string[]) => { const d = danName(dan, side, names); return d.name + d.step; };
 
 /** The next name above this dan and how far it is, or null at the very top */
 export function next(dan: number, side: Side): { name: string; away: number; at: number } | null {

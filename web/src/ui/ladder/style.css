@@ -269,11 +269,12 @@ body { margin: 0; }
 .ladder-ui .board .row { grid-template-columns: 44px minmax(160px, 1.4fr) minmax(120px, 1fr) 210px repeat(4, minmax(112px, 1fr)); }
 .ladder-ui .board .one .row { grid-template-columns: 44px minmax(160px, 1.4fr) 210px repeat(4, minmax(112px, 1fr)); }
 .ladder-ui .board .one .from, .ladder-ui .board .one .head .c:nth-child(3) { display: none; }
-.ladder-ui .board .clean .row { grid-template-columns: 44px minmax(140px, 1fr) minmax(110px, .8fr) 210px minmax(200px, 2fr) 70px 70px; }
-.ladder-ui .board .clean.one .row { grid-template-columns: 44px minmax(140px, 1fr) 210px minmax(200px, 2fr) 70px 70px; }
-.ladder-ui .board .about { margin: 0 0 12px; color: var(--soft); }
-.ladder-ui .hardest { display: grid; overflow-wrap: anywhere; }
-.ladder-ui .how-clean { color: var(--soft); font-size: 14px; }
+.ladder-ui .board .clean .row { grid-template-columns: 40px minmax(110px, 1fr) minmax(80px, .7fr) 190px repeat(4, minmax(100px, 1fr)) 76px 92px; column-gap: 12px; }
+.ladder-ui .board .clean.one .row { grid-template-columns: 40px minmax(110px, 1fr) 190px repeat(4, minmax(100px, 1fr)) 76px 92px; }
+.ladder-ui .board .clean .skill-dan { display: grid; justify-items: start; gap: 0; }
+.ladder-ui .board :is(.ur, .grades) { display: grid; align-content: start; justify-items: start; }
+.ladder-ui .board .ur span, .ladder-ui .board .grades span + span { color: var(--soft); font-size: 14px; }
+.ladder-ui .board .about { max-width: 80ch; margin: 0 0 12px; color: var(--soft); }
 .ladder-ui .board .c { min-width: 0; }
 .ladder-ui .place { color: var(--soft); }
 .ladder-ui .from { color: var(--soft); overflow-wrap: anywhere; }
@@ -289,9 +290,10 @@ body { margin: 0; }
   .ladder-ui .board .row .worth { grid-column: 3; grid-row: 1; }
   .ladder-ui .board .row .from { grid-column: 2 / -1; font-size: 14px; }
   .ladder-ui .board .row .skill-dan { display: none; }
-  .ladder-ui .board .row .hardest { grid-column: 2 / -1; font-size: 14px; }
-  .ladder-ui .board .row .many { grid-column: 2 / -1; font-size: 14px; color: var(--soft); }
-  .ladder-ui .board .row .many::before { content: attr(data-name) ": "; }
+  .ladder-ui .board .clean .row .skill-dan.by { display: flex; gap: 8px; grid-column: 2 / -1; }
+  .ladder-ui .board .row .skill-dan.by::before { content: attr(data-name); color: var(--soft); font-size: 14px; }
+  .ladder-ui .board .row :is(.ur, .grades) { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 14px; }
+  .ladder-ui .board .row .ur::before { content: "UR"; color: var(--soft); }
 }
 @media (max-width: 640px) {
   .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }

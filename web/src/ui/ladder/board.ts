@@ -1,6 +1,7 @@
 // The leaderboard: everyone who added themselves, all together or one country at a time.
 import type { Actions, Entry, Shown } from "../contract.ts";
 import { count, h, setText } from "./dom.ts";
+import { ACCURACY } from "../../calc/labels.ts";
 import { fullName, tint } from "./scale.ts";
 
 type Game = "etterna" | "osu";
@@ -26,9 +27,16 @@ const saved = { get: () => { try { return localStorage.getItem("country"); } cat
 
 export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry) => void) {
   let show: Shown = "both";
-  /** Ranks by how hard the charts with a AAA are, instead of by dan */
-  let acc = false;
-  const worth = (p: Entry) => (acc ? p.acc?.dan : standing(p, show)?.dan) ?? 0;
+  /** Accuracy instead of dan; Etterna's scores only */
+  let acc = false, by = 0;
+  /** What the accuracy leaderboard can be ranked by, more is better; null when the player has none */
+  const BY: [string, (c: NonNullable<Entry["acc"]>) => number | null][] = [
+    ["Accuracy dan", (c) => c.dan],
+    ...["Jack", "Tech", "Speed", "Stamina"].map((name, i): [string, (c: NonNullable<Entry["acc"]>) => number | null] => [name, (c) => c.skills[i]]),
+    ["UR", (c) => (c.spread?.ms == null ? null : -c.spread.ms)],
+    ["AAAs", (c) => (c.aaa ? c.aaaaa * 1e8 + c.aaaa * 1e4 + c.aaa : null)],
+  ];
+  const worth = (p: Entry) => (acc ? (p.acc && BY[by][1](p.acc)) ?? -1e9 : standing(p, show)?.dan ?? 0);
   let repaint = () => {};
   let all: Entry[] | null = null, mine: string | undefined, country = saved.get() ?? ALL, chosen = saved.get() != null, shown = PAGE;
 
@@ -36,12 +44,14 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   const filter = h("div", { class: "views", role: "group", "aria-label": "Rank by", hidden: !api.osu }, ...shows);
   const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => measure(!!i) }, text));
   const kind = h("div", { class: "views", role: "group", "aria-label": "Leaderboard of" }, ...kinds);
-  const about = h("p", { class: "about", hidden: true }, "Average dan of your 20 hardest charts with a AAA (99.7%) in Etterna.");
+  const about = h("p", { class: "about", hidden: true }, "Your 20 best Etterna runs of 99% or more. Harder charts and tighter hits are both worth more. UR is from your 20 most accurate charts, however hard they are.");
+  const order = h("select", { "aria-label": "Rank by", hidden: true }, ...BY.map(([name], i) => h("option", { value: String(i) }, `By ${i ? name : "accuracy dan"}`)));
+  order.addEventListener("change", () => { by = Number(order.value); rank(show); });
   function measure(to: boolean) {
     acc = to;
     kinds.forEach((b, i) => b.setAttribute("aria-pressed", String(!!i === acc)));
-    filter.hidden = acc || !api.osu; // the AAAs are Etterna's
-    about.hidden = !acc;
+    filter.hidden = acc || !api.osu;
+    order.hidden = about.hidden = !acc;
     rank(show);
   }
   /** Ranks by both games or by one of them */
@@ -61,7 +71,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
   const more = h("button", { type: "button", class: "btn", onclick: () => { shown += PAGE * 2; draw(); } }, "Show more");
   const el = h("section", { class: "board", id: "board", "aria-labelledby": "board-h" },
     h("h1", { id: "board-h", tabindex: -1 }, "Leaderboard"),
-    h("div", { class: "tools" }, kind, filter, pick), about, api.connect && connectBox(api.connect), said, body, more);
+    h("div", { class: "tools" }, kind, order, filter, pick), about, api.connect && connectBox(api.connect), said, body, more);
 
   /** The list with this row in it; connecting both accounts leaves no separate osu! row */
   const withRow = (entry: Entry) => [...(all ?? []).filter((p) => keyOf(p) !== keyOf(entry) && !(p.only && p.name === entry.osu?.name)), entry].sort((a, b) => worth(b) - worth(a));
@@ -184,7 +194,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
     const dan = (v: number | null, label: string, big = false) => {
       const cell = h("div", { class: big ? "c worth" : "c skill-dan", role: "cell", "data-name": label });
       if (v == null) { cell.append("-"); return cell; }
-      const b = h("b", {}, fullName(v, "rc"));
+      const b = h("b", {}, fullName(v, "rc", acc ? ACCURACY : undefined));
       tint(b, v, "rc");
       cell.append(b, h("span", {}, v.toFixed(2) + (big && p.unknown > p.scores * ROUGH ? " rough" : "")));
       if (big && p.unknown > p.scores * ROUGH) cell.title = `${count(p.unknown)} of ${count(p.scores)} scores are on charts this site doesn't know`;
@@ -198,14 +208,15 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
       h("div", { class: "c place", role: "cell" }, String(place)),
       h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p) }, p.name), acc ? null : games(p)),
       h("div", { class: "c from", role: "cell" }, countryName(p.country)),
-      ...(acc ? [dan(p.acc!.dan, "", true), ...cleanCells(p.acc!)] : cells()));
+      ...(acc ? cleanCells(p.acc!, dan) : cells()));
   }
 
-  function cleanCells({ top, aaa, aaaa }: NonNullable<Entry["acc"]>) {
-    return [
-      h("div", { class: "c hardest", role: "cell" }, ...(top ? [h("span", {}, top.song), h("span", { class: "how-clean" }, `${(top.rate / 100).toFixed(2)}x, ${(Math.floor(top.wife * 1e4) / 100).toFixed(2)}%, ${fullName(top.dan, "rc")}`)] : ["-"])),
-      ...([["AAA", aaa], ["AAAA", aaaa]] as const).map(([label, n]) => h("div", { class: "c many", role: "cell", "data-name": label }, count(n))),
-    ];
+  function cleanCells(c: NonNullable<Entry["acc"]>, dan: (v: number | null, label: string, big?: boolean) => HTMLElement) {
+    const { ms, have, need } = c.spread ?? { ms: null, have: 0, need: 0 };
+    const ur = h("div", { class: "c ur", role: "cell", "data-name": "UR" }, ...(ms == null ? [need > have ? "being measured" : "-"] : [h("strong", {}, (ms * 10).toFixed(1)), h("span", {}, `${ms.toFixed(2)} ms`)]));
+    if (ms != null && have < need) ur.title = `${have} of ${need} replays measured`;
+    return [dan(c.dan, "", true), ...BY.slice(1, 5).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; }), ur,
+      h("div", { class: "c grades", role: "cell" }, ...([["AAAAA", c.aaaaa], ["AAAA", c.aaaa], ["AAA", c.aaa]] as const).filter(([, n]) => n).map(([g, n]) => h("span", {}, `${count(n)} ${g}`)))];
   }
 
   /** Each game's own dan, for players with both */
@@ -236,7 +247,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
     body.classList.toggle("one", country !== ALL);
     body.classList.toggle("clean", acc);
     body.replaceChildren(...(list.length
-      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", "Country", ...(acc ? ["Accuracy dan", "Hardest AAA", "AAA", "AAAA"] : ["Dan", "Jack", "Tech", "Speed", "Stamina"])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
+      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", "Country", acc ? "Accuracy dan" : "Dan", "Jack", "Tech", "Speed", "Stamina", ...(acc ? ["UR", "AAAs"] : [])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
       : [h("p", { class: "none" }, listed.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
     more.hidden = list.length <= shown;
   }
