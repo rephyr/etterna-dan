@@ -78,7 +78,7 @@ export function createList(onSkill: (id: string) => void) {
       h("div", { class: "c song", role: "cell", title: [song, pack, steps].filter(Boolean).join(", ") }, h("strong", {}, song || "Untitled"), h("span", {}, pack)),
       h("div", { class: "c rate", role: "cell" }, `${(rate / 100).toFixed(2)}x`),
       h("div", { class: "c kind", role: "cell" }, title(p.skills.map(skillName).join(", ") || " ")),
-      h("div", { class: "c acc", role: "cell", "data-name": "Etterna" }, pct(wife)),
+      h("div", { class: "c acc", role: "cell", "data-name": "Etterna", hidden: p.score.osu }, pct(wife)),
       h("div", { class: "c acc", role: "cell", "data-name": "osu!" }, (p.exact ? "" : "~") + pct(p.osu)),
       danCell("chart", p.chartDan, p.side, "chart"),
       danCell("worth", p.dan, p.side, "worth"),
@@ -129,13 +129,14 @@ export function createList(onSkill: (id: string) => void) {
     page = Math.max(0, Math.min(pages - 1, page));
     const part = list.slice(page * PAGE, (page + 1) * PAGE);
     body.classList.toggle("others", others);
+    body.classList.toggle("from-osu", !!result.plays[0]?.score.osu);
     // most updates change nothing on this page: leave the rows (and what is selected or focused in them) alone
     const key = JSON.stringify([others, skill, shared, query, nCounts, nOthers, part.map((p) => [p.score.id, p.score.song, p.score.when, p.status, p.dan, p.chartDan, p.osu, p.exact, p.skills])]);
     const same = key === drawn;
     drawn = key;
     if (same) { /* keep */ } else if (part.length) {
       const names = ["Song", "Rate", "Skill", "Etterna", "osu!", "Chart", "Worth", "Played"];
-      body.replaceChildren(h("div", { class: "row head", role: "row" }, ...names.map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...part.map(rowOf));
+      body.replaceChildren(h("div", { class: "row head", role: "row" }, ...names.map((n) => h("div", { class: "c", role: "columnheader", hidden: n === "Etterna" && part[0].score.osu }, n))), ...part.map(rowOf));
     } else {
       const elsewhere = others ? nCounts : nOthers;
       const none = h("div", { class: "none", role: "row" }, h("span", { role: "cell" }, query ? `No song or pack matches "${search.value.trim()}" here.` : others ? "Nothing here." : "No plays count here yet."));

@@ -25,9 +25,9 @@ export class Pool {
     return pool;
   }
 
-  async run(file: File, want: Map<string, number[]>): Promise<Done["charts"]> {
+  async run(file: File, want: Map<string, number[]>, osu?: string): Promise<Done["charts"]> {
     const w = this.idle.pop() ?? (await new Promise<Worker>((r) => this.waiting.push(r)));
-    const job: Job = { id: ++this.id, file, want };
+    const job: Job = { id: ++this.id, file, want, osu };
     const done = await new Promise<Done>((resolve) => {
       w.onmessage = (e) => resolve(e.data);
       w.onerror = () => resolve({ id: job.id, charts: [] });

@@ -51,3 +51,10 @@ export function accuracyFromReplay(text: string): (OsuAccuracy & { notes: number
   }
   return notes ? { ...fromCounts(counts), notes } : null;
 }
+
+/** From a play's own osu! judgements: 320, 300, 200, 100, 50, miss */
+export function osuAccuracy([max, j300, j200, j100, j50, miss]: number[]): OsuAccuracy {
+  const n = max + j300 + j200 + j100 + j50 + miss || 1;
+  const low = 200 * j200 + 100 * j100 + 50 * j50;
+  return { stable: (300 * (max + j300) + low) / (300 * n), v2: (305 * max + 300 * j300 + low) / (305 * n) };
+}

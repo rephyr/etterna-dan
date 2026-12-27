@@ -5,12 +5,14 @@ export interface Score {
   /** Percent: 110 is 1.1x */
   rate: number;
   when: string;
-  /** Wife3 accuracy at J4, 0 to 1 */
+  /** Wife3 accuracy at J4, 0 to 1; NaN for a play from osu! */
   wife: number;
   judges: Judges;
   passed: boolean;
   /** Etterna itself counts the score */
   valid: boolean;
+  /** Played in osu!, so `judges` are osu!'s own, 320 to miss */
+  osu?: boolean;
 }
 export interface Profile { name: string; scores: Score[] }
 

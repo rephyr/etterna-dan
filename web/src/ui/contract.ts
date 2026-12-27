@@ -16,6 +16,8 @@ export interface View {
   needsSongs: boolean;
   /** Someone else's shared result: `result.plays` holds only a few of the best plays, `days` is empty, no share or profile controls */
   shared: boolean;
+  /** The scores are from osu! */
+  osu?: boolean;
   /** The EtternaOnline name the scores came from */
   online?: string;
   /** Something the visitor just opened didn't work; the result stays as it was */
@@ -24,7 +26,7 @@ export interface View {
 
 export type State =
   | { kind: "start"; error?: string }
-  | { kind: "reading"; /** Player being fetched from EtternaOnline */ online?: string }
+  | { kind: "reading"; /** Player being fetched, and from where */ online?: string; from?: "EtternaOnline" | "osu!" }
   /** An Etterna folder with several profiles: the visitor picks one with pickProfile */
   | { kind: "choose"; profiles: { name: string; scores: number; last: string }[] }
   | { kind: "result"; view: View };
@@ -49,6 +51,8 @@ export interface Actions {
   board?: { list(): Promise<Entry[]>; join(name: string): Promise<Entry> };
   /** Fetches a player's scores from EtternaOnline */
   openName(name: string): void;
+  /** Fetches a player's best 200 plays from osu!; missing when the site is built without its server */
+  openOsu?(name: string): void;
   /** An Etterna.xml from an <input type=file> */
   openFile(file: File): void;
   /** Pass the drop event's dataTransfer straight on: Etterna.xml, or the Etterna, Save or Songs folder */
@@ -79,10 +83,10 @@ export function explain(p: Play): string {
     case "low": return `${pct(p.osu)} is too far under the ${pct(p.bar!)} pass line.`;
     case "failed": return "Failed, so it doesn't count.";
     case "unfinished": return "Not played to the end.";
-    case "invalid": return "Etterna marked this score as not valid.";
+    case "invalid": return p.score.osu ? "Played with a mod that changes the chart or the timing." : "Etterna marked this score as not valid.";
     case "vibro": return "This chart can be vibrated at this rate, so it doesn't count.";
     case "rate": return "Only rates from 0.7x to 2.0x are rated.";
     case "unrated": return "The calculator gives this chart no dan.";
-    case "unknown": return "The site doesn't know this chart. If you have it, add your Songs folder to rate it.";
+    case "unknown": return p.score.osu ? "This chart isn't rated yet, or couldn't be downloaded." : "The site doesn't know this chart. If you have it, add your Songs folder to rate it.";
   }
 }

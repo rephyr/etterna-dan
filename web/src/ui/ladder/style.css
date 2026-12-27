@@ -292,3 +292,5 @@ body { margin: 0; }
   .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }
   .ladder-ui .board .join input { flex: 1 1 0; }
 }
+.ladder-ui .from-osu .row { grid-template-columns: minmax(200px, 1fr) 54px 116px 78px 134px 152px 108px; }
+.ladder-ui .copy .views { margin-bottom: -4px; }

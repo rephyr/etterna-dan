@@ -8,6 +8,8 @@ import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
 import { readOnline } from "../web/src/etterna/online.ts";
+import { osuAccuracy } from "../web/src/calc/accuracy.ts";
+import { compact, toProfile } from "../web/src/osu/scores.ts";
 import { engine } from "../tools/node-engine.ts";
 
 const key = (n: number) => `X${n.toString(16).padStart(12, "0")}${"0".repeat(28)}`;
@@ -143,4 +145,21 @@ test("EtternaOnline: any capitals, one row per score, 4K only, clear errors", as
   await assert.rejects(readOnline("em"), /no player called em\. Close names: Yumemii, Emi/);
   status = 429;
   await assert.rejects(readOnline("Emi"), /too many requests/);
+});
+
+test("osu! plays: 4K mania only, rates from mods, changed charts don't count", async () => {
+  const play = (id: number, mods: object[], o = {}) => ({ mods, statistics: { perfect: 800, great: 150, good: 30, ok: 10, meh: 5, miss: 5 }, ended_at: "2024-01-08T17:31:56Z", passed: true, beatmap: { id, cs: 4, version: "[4K] X", mode: "mania" }, beatmapset: { title: "T", artist: "A" }, ...o });
+  const list = compact([
+    play(1, [{ acronym: "DT" }, { acronym: "CL" }]), play(2, [{ acronym: "HT" }]), play(3, [{ acronym: "NC", settings: { speed_change: 1.2 } }]),
+    play(4, [{ acronym: "EZ" }]), play(5, [], { beatmap: { id: 5, cs: 7, version: "7K", mode: "mania" } }), play(6, [], { beatmap: { id: 6, cs: 4, version: "x", mode: "osu", convert: true } }),
+  ]);
+  assert.deepEqual(list.map((p) => [p[0], p[4], p[7]]), [[1, 150, 0], [2, 75, 0], [3, 120, 0], [4, 100, 1]]);
+  const { scores } = toProfile({ name: "e", country: "FI", plays: list });
+  assert.equal(scores[0].when, "2024-01-08 17:31:56");
+  assert.ok(Math.abs(osuAccuracy(scores[0].judges).stable - (300 * 950 + 6000 + 1000 + 250) / 300000) < 1e-12);
+  const r = rate(scores, () => chart(10), new Map(scores.map((s) => [s.id, osuAccuracy(s.judges)])));
+  assert.deepEqual(r.plays.map((p) => p.status), ["counts", "counts", "counts", "invalid"]);
+  const back = (await unpack(await pack("e", rate([1, 2, 3, 4].map((i) => ({ ...scores[0], id: `${i}`, chart: `${i}` })), () => chart(10)))))!;
+  assert.equal(back.result.plays[0].score.osu, true);
+  assert.throws(() => toProfile({ name: "e", country: null, plays: [] }), /no 4K plays/);
 });

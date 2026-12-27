@@ -21,10 +21,24 @@ export const mount: Mount = (root, actions) => {
   const startTitle = h("h1", { tabindex: -1 }, "Your Etterna scores as an osu!mania dan");
   const name = h("input", { type: "text", name: "username", required: true, maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "EtternaOnline name", autocomplete: "username", autocapitalize: "off", spellcheck: "false" });
   const byName = h("form", { class: "by-name" }, name, h("button", { class: "btn main" }, "Get my dan"));
-  byName.addEventListener("submit", (e) => { e.preventDefault(); if (name.value.trim()) actions.openName(name.value); });
+  let osu = false;
+  byName.addEventListener("submit", (e) => { e.preventDefault(); if (name.value.trim()) (osu ? actions.openOsu! : actions.openName)(name.value); });
+  const site1 = h("button", { type: "button", onclick: () => from(false) }, "EtternaOnline");
+  const site2 = h("button", { type: "button", onclick: () => from(true) }, "osu!");
+  const sites = h("div", { class: "views", role: "group", "aria-label": "Where your scores are", hidden: !actions.openOsu }, site1, site2);
+  const osuNote = h("p", {}, "Uses the 4K plays in your osu!mania top 200.");
+  function from(to: boolean) {
+    osu = to;
+    site1.setAttribute("aria-pressed", String(!osu));
+    site2.setAttribute("aria-pressed", String(osu));
+    name.placeholder = osu ? "osu! name" : "EtternaOnline name";
+    name.setAttribute("aria-label", name.placeholder);
+    osuNote.hidden = !osu;
+    seat();
+  }
   const start = h("div", { class: "copy" },
     startTitle, error,
-    byName,
+    sites, byName, osuNote,
     h("p", {}, "Or choose a profile from your computer. Open your Etterna folder and pick one of its profiles. This also has the scores you never uploaded."),
     h("div", { class: "buttons" },
       h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose your Etterna profile"),
@@ -83,6 +97,7 @@ export const mount: Mount = (root, actions) => {
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means the play had no replay, so its osu! accuracy is an estimate."),
       point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores. With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact."),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
+      ...(actions.openOsu ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. Their charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time.")] : []),
       ...(board ? [point("Leaderboard", "It holds players who were added by their EtternaOnline name. The scores and country come from there, so a dan can't be made up. Add a name again to update it. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
@@ -113,6 +128,7 @@ export const mount: Mount = (root, actions) => {
     hero.style.minHeight = `max(${need}px, calc(100svh - ${top.offsetHeight}px))`;
   }
   function layout() { rice.layout(); if (!lnSection.hidden) ln.layout(); days.layout(); seat(); }
+  from(false);
   let seen = 0;
   new ResizeObserver(() => { if (ui.clientWidth !== seen) { seen = ui.clientWidth; layout(); } }).observe(ui);
   document.fonts.ready.then(layout);
@@ -153,7 +169,7 @@ export const mount: Mount = (root, actions) => {
     const credited = all.filter((p) => p.side === "ln" && p.dan != null).length;
     lnSection.hidden = l.dan == null && !credited;
     if (!lnSection.hidden) {
-      setText(lnSection.querySelector(".note")!, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : "Rougher than your dan, because Etterna doesn't record releases.");
+      setText(lnSection.querySelector(".note")!, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : v.osu ? "Its own ladder, LN 1 to 17." : "Rougher than your dan, because Etterna doesn't record releases.");
       ln.set({ dan: l.dan, skills: l.skills.map(filled), selected: skill }, false);
     }
 
@@ -193,7 +209,7 @@ export const mount: Mount = (root, actions) => {
       noDan.hidden = hint.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
         h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
-      if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from EtternaOnline` : "Reading your scores");
+      if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from ${state.from}` : "Reading your scores");
       setText(error, state.kind === "start" ? state.error ?? "" : "");
       error.hidden = !error.textContent;
       rice.empty();
