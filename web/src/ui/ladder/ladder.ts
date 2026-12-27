@@ -26,6 +26,8 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
   const skillsBox = h("div", { class: "skills", role: "group", "aria-label": side === "ln" ? "Long note skills" : "Skills" });
   const el = h("div", { class: `ladder ${side}` }, about, stage, skillsBox);
 
+  const usual = side === "ln" ? "LN dan" : "osu!mania dan";
+  let word = usual;
   let mode: Mode = "start", dan: number | null = null, shown = 0.5, frame = 0, ends = 0;
   let skills: Skill[] = [];
   let width = 0, low = 0, high = 0, bend = 1;
@@ -44,7 +46,7 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
     [...base.children].forEach((c, i) => c.classList.toggle("now", i === now));
     const up = done ? next(v, side) : null;
     setText(big, fullName(v, side));
-    setText(value, `${side === "ln" ? "LN dan" : "osu!mania dan"} ${v.toFixed(2)}`);
+    setText(value, `${word} ${v.toFixed(2)}`);
     setText(away, up ? `${up.away.toFixed(2)} to ${up.name}` : "\u00a0");
     tint(label, v, side);
   }
@@ -89,7 +91,8 @@ export function createLadder(side: Side, onSkill: (id: string) => void, before: 
     if (has) put(ends ? shown : dan!, !ends); // a running move goes on from where it is
   }
 
-  function set(to: { dan: number | null; skills: Skill[]; selected: string }, arrive: boolean) {
+  function set(to: { dan: number | null; skills: Skill[]; selected: string; /** What the dan is called, when not the usual */ word?: string }, arrive: boolean) {
+    word = to.word ?? usual;
     const was = dan, entering = mode !== "result";
     const selected = to.selected;
     ({ dan, skills } = to);

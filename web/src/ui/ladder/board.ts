@@ -25,7 +25,7 @@ export function countryName(code: string | null): string {
 }
 const saved = { get: () => { try { return localStorage.getItem("country"); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem("country", v); } catch { /* private window */ } } };
 
-export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry) => void) {
+export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry, accuracy: boolean) => void) {
   let show: Shown = "both";
   /** Accuracy instead of dan; Etterna's scores only */
   let acc = false, by = 0;
@@ -206,7 +206,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry)
     };
     return h("div", { class: isMine(p) ? "row mine" : "row", role: "row" },
       h("div", { class: "c place", role: "cell" }, String(place)),
-      h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p) }, p.name), acc ? null : games(p)),
+      h("div", { class: "c who", role: "cell" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p, acc) }, p.name), acc ? null : games(p)),
       h("div", { class: "c from", role: "cell" }, countryName(p.country)),
       ...(acc ? cleanCells(p.acc!, dan) : cells()));
   }

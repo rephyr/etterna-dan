@@ -4,7 +4,8 @@ import { history, rate, type Chart, type Day, type Result } from "../calc/player
 import { Pool } from "../calc/pool.ts";
 import { gunzip, RATES, Table, toRate, type RateRow } from "../calc/table.ts";
 import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } from "../etterna/folder.ts";
-import { readOnline } from "../etterna/online.ts";
+import { CLEAN, cleanResult } from "../calc/clean.ts";
+import { readClean, readOnline, readSpread } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import { readOsuFiles } from "../osu/files.ts";
 import { GAMES, type Actions, type Game, type Mount, type Names, type Shown, type State } from "../ui/contract.ts";
@@ -384,7 +385,26 @@ export function start(root: HTMLElement, mount: Mount) {
       : "There is no Etterna.xml in that folder. Open the Etterna folder itself, or its Save folder.");
   }
 
+  let cleaned: { of: Profile; result: Promise<Result> } | null = null;
+  const spreads = new Map<number, Promise<number | null>>();
+
   const actions: Actions = {
+    accuracy() {
+      const mine = of("etterna"), name = names().etterna;
+      if (!mine || !name) return Promise.reject(new Error("Accuracy needs an EtternaOnline name."));
+      if (cleaned?.of !== mine) {
+        const result = readClean(name, CLEAN).then((s) => cleanResult([...mine.scores, ...s], chart));
+        cleaned = { of: mine, result };
+        result.catch(() => { if (cleaned?.result === result) cleaned = null; });
+      }
+      return cleaned.result;
+    },
+    spread(id) {
+      const name = names().etterna;
+      if (!name) return Promise.resolve(null);
+      if (!spreads.has(id)) { const ms = readSpread(name, id); spreads.set(id, ms); ms.catch(() => spreads.delete(id)); }
+      return spreads.get(id)!;
+    },
     files: FILES,
     board,
     games: available,

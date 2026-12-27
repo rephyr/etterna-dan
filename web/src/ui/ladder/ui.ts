@@ -1,7 +1,7 @@
 import "@fontsource/coiny";
 import "@fontsource-variable/maple-mono";
 import "./style.css";
-import type { Skill } from "../../calc/player.ts";
+import type { Result, Skill } from "../../calc/player.ts";
 import { GAMES, SKILL_NAMES, type Game, type Mount, type Names, type Shown, type State, type View } from "../contract.ts";
 import { createBoard } from "./board.ts";
 import { createDays } from "./days.ts";
@@ -89,7 +89,7 @@ export const mount: Mount = (root, actions) => {
   } }, copied);
   const over = h("button", { type: "button", class: "btn", onclick: () => actions.forget() });
   const drops = actions.games.slice(1).map((g) => ({ g, el: h("button", { type: "button", class: "btn", hidden: true, onclick: () => actions.remove(g) }, `Remove ${GAMES[g]}`) }));
-  const board = actions.board && createBoard(actions.board, (p) => { go("dan"); actions.openNames(p.only ? { osu: p.name } : { etterna: p.name, osu: p.osu?.name }); });
+  const board = actions.board && createBoard(actions.board, (p, accuracy) => { acc = accuracy; go("dan"); actions.openNames(p.only ? { osu: p.name } : { etterna: p.name, osu: p.osu?.name }); });
   const top = h("header", { class: "top" }, site, nav, h("div", { class: "acts" }, who, profile, share, ...drops.map((d) => d.el), over));
 
   const danTitle = h("h1", { class: "unseen", tabindex: -1 });
@@ -125,13 +125,31 @@ export const mount: Mount = (root, actions) => {
   const showOf: Shown[] = ["both", ...actions.games];
   const showing = showOf.map((g) => h("button", { type: "button", onclick: () => actions.showGame?.(g) }, h("span", {}, g === "both" ? "Both" : GAMES[g]), h("span", { class: "worth-of" })));
   const filter = h("div", { class: "filter", hidden: true }, h("div", { class: "views", role: "group", "aria-label": "Which game" }, ...showing));
-  const rice = createLadder("rc", choose, [filter], [noDan, hint, games]);
+  // dan or accuracy; the accuracy runs are fetched when they are first looked at
+  let acc = false, accuracy: { of: string; result: Result } | null = null, getting = "";
+  const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", onclick: () => { acc = !!i; if (view) show(view, false); } }, text));
+  const accSaid = h("p", { role: "status", hidden: true });
+  const kindBox = h("div", { class: "kind", hidden: true }, h("div", { class: "views", role: "group", "aria-label": "Dan or accuracy" }, ...kinds), accSaid);
+  /** The accuracy result of the player on the page, or null while it's on its way */
+  function accuracyOf(name: string): Result | null {
+    if (accuracy?.of === name) return accuracy.result;
+    if (getting !== name) {
+      getting = name;
+      accSaid.classList.remove("bad");
+      setText(accSaid, "Getting the most accurate runs from EtternaOnline");
+      actions.accuracy().then((result) => { if (getting !== name) return; accuracy = { of: name, result }; setText(accSaid, ""); },
+        (e) => { if (getting !== name) return; acc = false; accSaid.classList.add("bad"); setText(accSaid, (e as Error).message); })
+        .finally(() => { if (getting !== name) return; getting = ""; if (view) show(view, false); });
+    }
+    return null;
+  }
+  const rice = createLadder("rc", choose, [kindBox, filter], [noDan, hint, games]);
   const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, rice.el);
 
   const lnNote = h("p", { class: "note" });
   const ln = createLadder("ln", choose, [h("h2", { id: "ln-h" }, "Long notes")], [lnNote]);
   const lnSection = h("section", { class: "long", "aria-labelledby": "ln-h" }, ln.el);
-  const list = createList((id) => { skill = id; if (view) show(view, false); });
+  const list = createList((id) => { skill = id; if (view) show(view, false); }, actions.spread);
   const days = createDays();
   const point = (name: string, text: string) => h("div", {}, h("dt", {}, name), h("dd", {}, text));
   const howSection = h("section", { class: "how", id: "how", "aria-labelledby": "how-h" }, h("h1", { id: "how-h", tabindex: -1 }, "How it works"),
@@ -197,7 +215,12 @@ export const mount: Mount = (root, actions) => {
 
   function show(v: View, arrive: boolean) {
     view = v;
-    const { rice: r, ln: l, plays: all, unknown } = v.result;
+    const etterna = v.shared ? undefined : v.names?.etterna;
+    const cleaned = acc && etterna ? accuracyOf(etterna) : null;
+    const { rice: r, ln: l, plays: all, unknown } = cleaned ?? v.result;
+    kindBox.hidden = !etterna;
+    kinds.forEach((b, i) => b.setAttribute("aria-pressed", String(!!i === acc)));
+    accSaid.hidden = !accSaid.textContent;
     /** plays filed under a skill, for results whose skills say less than their plays */
     const filled = (k: Skill): Skill => ({ ...k, have: Math.min(k.need, Math.max(k.have, all.filter((p) => p.skills[0] === k.id && (p.status === "counts" || p.status === "outside")).length)) });
     const several = v.profiles.length > 1 && !v.shared;
@@ -209,15 +232,15 @@ export const mount: Mount = (root, actions) => {
       profile.replaceChildren(...v.profiles.map((n, i) => h("option", { value: i }, n)));
     }
     if (several) profile.value = String(v.profile);
-    share.hidden = v.shared || r.dan == null;
+    share.hidden = v.shared || r.dan == null || !!cleaned;
     setText(over, v.shared ? "Check your own dan" : "Start over");
     over.classList.toggle("main", v.shared);
 
-    setText(danTitle, r.dan == null ? "No dan yet" : `${v.shared ? `${v.name}'s` : "Your"} dan is ${fullName(r.dan, "rc")}, ${r.dan.toFixed(2)}`);
+    setText(danTitle, r.dan == null ? "No dan yet" : `${v.shared ? `${v.name}'s` : "Your"} ${cleaned ? "accuracy dan" : "dan"} is ${fullName(r.dan, "rc")}, ${r.dan.toFixed(2)}`);
     noDan.hidden = r.dan != null;
     const n = all.filter((p) => p.status === "counts" && p.side === "rc").length;
     setText(noDan.lastElementChild!, `${n === 1 ? "1 play counts" : `${n} plays count`} so far. You get a dan at 4, each on a different chart.`);
-    rice.set({ dan: r.dan, skills: r.skills.map(filled), selected: skill }, arrive);
+    rice.set({ dan: r.dan, skills: cleaned ? r.skills : r.skills.map(filled), selected: skill, word: cleaned ? "Accuracy dan" : undefined }, arrive);
 
     // what holds the dan down: a full skill needs a play over its lowest one, any other a play over its average
     const open = r.skills.filter((k) => k.dan != null).sort((a, b) => a.dan! - b.dan!);
@@ -226,6 +249,13 @@ export const mount: Mount = (root, actions) => {
     if (low) {
       const name = SKILL_NAMES[low.id], over = low.floor ?? low.dan!;
       setText(hint, `${name} holds it down. A play worth over ${over.toFixed(2)} (${fullName(over, "rc")}) on a new ${name.toLowerCase()} chart raises it.`);
+    }
+
+    if (cleaned) {
+      const g = cleaned.grades!, some = ([["AAAAA", g.aaaaa], ["AAAA", g.aaaa], ["AAA", g.aaa]] as const).filter(([, n]) => n).map(([name, n]) => `${count(n)} ${name}${n === 1 ? "" : "s"}`);
+      const least = all.filter((p) => p.status === "counts").sort((a, b) => a.dan! - b.dan!);
+      hint.hidden = false;
+      setText(hint, `${some.length ? `${some.join(", ")}. ` : ""}${least.length >= 20 ? `A run worth over ${least[0].dan!.toFixed(2)} (${fullName(least[0].dan!, "rc")}) on a new chart raises it.` : "It takes your 20 best runs of 99% or more."}`);
     }
 
     const credited = all.filter((p) => p.side === "ln" && p.dan != null).length;
@@ -242,11 +272,11 @@ export const mount: Mount = (root, actions) => {
       bar.setAttribute("aria-valuenow", String(done)); bar.setAttribute("aria-valuemax", String(total));
       (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${total ? done / total : 0})`;
     }
-    filter.hidden = !v.games;
+    filter.hidden = !v.games || !!cleaned;
     const here = actions.games.filter((g) => (v.games ? g in v.games.dans : v.names && g in v.names));
     for (const d of drops) d.el.hidden = !v.games || here[0] === d.g || !here.includes(d.g);
     const toAdd = here.length ? actions.games.filter((g) => !here.includes(g)) : actions.games.slice(1);
-    games.hidden = v.shared || !toAdd.length;
+    games.hidden = v.shared || !toAdd.length || !!cleaned;
     if (which.dataset.key !== toAdd.join()) {
       which.dataset.key = toAdd.join();
       which.replaceChildren(...toAdd.map((g) => h("option", { value: g }, GAMES[g])));
@@ -269,8 +299,8 @@ export const mount: Mount = (root, actions) => {
     strip.hidden = progress.hidden && ask.hidden && wrong.hidden;
 
     board?.me(v.shared ? undefined : v.names?.etterna ?? v.names?.osu, v.names?.etterna ? "etterna" : "osu");
-    list.set(v.result, v.shared, skill);
-    days.set(v.days);
+    list.set(cleaned ?? v.result, v.shared, skill);
+    days.set(cleaned ? [] : v.days);
   }
 
   return (state) => {
@@ -286,7 +316,7 @@ export const mount: Mount = (root, actions) => {
     } else {
       view = null;
       board?.me(undefined);
-      noDan.hidden = hint.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      noDan.hidden = hint.hidden = kindBox.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
         h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
       if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from ${state.from}` : "Reading your scores");

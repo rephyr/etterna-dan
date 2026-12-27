@@ -306,6 +306,8 @@ body { margin: 0; }
 .ladder-ui .games { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .ladder-ui .games form { display: flex; gap: 8px; width: 100%; max-width: 440px; }
 .ladder-ui .games input { flex: 1 1 0; min-width: 0; }
+.ladder-ui .kind { display: grid; gap: 8px; justify-items: start; }
+.ladder-ui .kind .bad { color: #ffb3b8; }
 .ladder-ui .filter.four { max-width: 520px; }
 .ladder-ui .filter.four .worth-of { width: min-content; }
 .ladder-ui .games select { flex: none; }

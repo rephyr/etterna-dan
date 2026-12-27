@@ -1,6 +1,6 @@
 // The accuracy leaderboard: a dan for how hard and how clean a player's runs are, the spread of their hits, and grades.
 import type { Score } from "../etterna/xml.ts";
-import { rate, RICE_SKILLS, type Chart } from "./player.ts";
+import { rate, RICE_SKILLS, type Chart, type Play, type Result, type Skill } from "./player.ts";
 
 /** Etterna's own grades, as shares of the most points a chart gives */
 export const AAA = 0.997, AAAA = 0.99955, AAAAA = 0.999935;
@@ -94,4 +94,31 @@ export function clean(scores: Score[], chart: (key: string) => Chart | undefined
     aaa: over(AAA), aaaa: over(AAAA), aaaaa: over(AAAAA),
     tight: [...tight.values()].sort((a, b) => b.wife - a.wife).slice(0, BEST).map((s) => s.online!),
   };
+}
+
+/** The accuracy dan with every run it is made from, in the shape of a dan, for the player's own page. The numbers are the same as `clean`'s. */
+export function cleanResult(scores: Score[], chart: (key: string) => Chart | undefined): Result {
+  const runs = [...new Map(scores.map((s) => [s.id, s])).values()].filter((s) => s.wife >= CLEAN);
+  const { plays, ln, unknown } = rate(runs, chart);
+  const per = new Map<string, Play>();
+  const mine = plays.filter((p) => p.side !== "ln");
+  for (const p of mine) {
+    if (p.dan == null || p.chartDan == null) continue;
+    p.dan = worthOf(p.chartDan, p.score.wife, notesIn(p.score));
+    const other = per.get(p.score.chart);
+    if (other && other.dan! >= p.dan) { p.status = "repeat"; continue; }
+    if (other) other.status = "repeat";
+    p.status = "outside";
+    per.set(p.score.chart, p);
+  }
+  const list = [...per.values()].sort((a, b) => b.dan! - a.dan!);
+  const of = (all: Play[]) => { const top = all.slice(0, BEST); return { top, dan: mean(top as { dan: number }[]) }; };
+  const skills = RICE_SKILLS.map((id): Skill => {
+    const { top, dan } = of(list.filter((p) => p.skills.includes(id)));
+    return { id, dan, have: top.length, need: BEST, floor: top.length < BEST ? null : top[top.length - 1].dan };
+  });
+  const all = of(list);
+  for (const p of all.top) p.status = "counts";
+  const over = (least: number) => charts(runs.filter((s) => s.passed && s.valid && s.wife >= least));
+  return { plays: mine, rice: { side: "rc", dan: all.dan, skills }, ln: { ...ln, dan: null }, unknown, grades: { aaa: over(AAA), aaaa: over(AAAA), aaaaa: over(AAAAA) } };
 }

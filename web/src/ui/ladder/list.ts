@@ -18,10 +18,10 @@ const title = (t: string) => t[0].toUpperCase() + t.slice(1);
 const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
 
 /** The plays a skill's average is made of, by the calculator's own rule */
-function windowOf(plays: Play[], id: string): Set<Play> {
+function windowOf(plays: Play[], id: string, every = false): Set<Play> {
   const list = plays.filter((p) => (p.status === "counts" || p.status === "outside") && p.skills.includes(id)).sort(byWorth).slice(0, 20);
   const cut = list.slice(0, 5).reduce((a, p) => a + p.dan!, 0) / Math.min(5, list.length || 1) - 5;
-  while (list.length > 4 && list[list.length - 1].dan! < cut) list.pop();
+  while (!every && list.length > 4 && list[list.length - 1].dan! < cut) list.pop();
   return new Set(list);
 }
 
@@ -34,7 +34,7 @@ function danCell(cls: string, dan: number | null, side: Side | null, name: strin
   return cell;
 }
 
-export function createList(onSkill: (id: string) => void) {
+export function createList(onSkill: (id: string) => void, spread: (id: number) => Promise<number | null>) {
   let result: Result | null = null, shared = false, skill = "", reason = "", query = "", others = false, page = 0, allOsu = false;
   let windows = new Map<string, Set<Play>>();
   let newest: Play[] = [], best: Play[] = [], drawn = "";
@@ -72,14 +72,21 @@ export function createList(onSkill: (id: string) => void) {
     return explain(p);
   }
 
+  /** Unstable rate from the replay, which takes a moment to come */
+  function urOf(p: Play) {
+    const cell = h("div", { class: "c acc", role: "cell", "data-name": "UR" });
+    if (p.score.online) spread(p.score.online).then((ms) => setText(cell, ms == null ? "" : (ms * 10).toFixed(1)), () => {});
+    return cell;
+  }
+
   function rowOf(p: Play) {
-    const { song, pack, steps, rate, wife, when } = p.score;
+    const { song, pack, steps, rate, wife, when } = p.score, clean = !!result!.grades;
     const cells = [
       h("div", { class: "c song", role: "cell", title: [song, pack, steps].filter(Boolean).join(", ") }, h("strong", {}, song || "Untitled"), h("span", {}, pack)),
       h("div", { class: "c rate", role: "cell" }, `${(rate / 100).toFixed(2)}x`),
       h("div", { class: "c kind", role: "cell" }, title(p.skills.map(skillName).join(", ") || " ")),
-      h("div", { class: "c acc", role: "cell", "data-name": p.score.osu ? "" : "Etterna", hidden: allOsu }, p.score.osu ? "" : pct(wife)),
-      h("div", { class: "c acc", role: "cell", "data-name": "osu!" }, (p.exact ? "" : "~") + pct(p.osu)),
+      h("div", { class: "c acc", role: "cell", "data-name": p.score.osu ? "" : "Etterna", hidden: allOsu }, p.score.osu ? "" : clean ? `${(Math.floor(wife * 1e5) / 1e3).toFixed(3)}%` : pct(wife)),
+      clean ? urOf(p) : h("div", { class: "c acc", role: "cell", "data-name": "osu!" }, (p.exact ? "" : "~") + pct(p.osu)),
       danCell("chart", p.chartDan, p.side, "chart"),
       danCell("worth", p.dan, p.side, "worth"),
       h("div", { class: "c date", role: "cell" }, day(when)),
@@ -107,6 +114,7 @@ export function createList(onSkill: (id: string) => void) {
       : others ? "Newest first."
       : info?.floor != null ? `${title(skillName(skill))} is the average of these. A new play worth more than ${info.floor.toFixed(2)} raises it.`
       : info ? "A skill is the average of its 20 best charts, and has a dan from 4 on."
+      : result.grades ? "Your 20 best runs of 99% or more. Worth is the chart's dan plus what the accuracy adds."
       : "Best first. Worth is the chart's dan, moved up or down by your accuracy.");
 
     why.hidden = !others;
@@ -132,11 +140,11 @@ export function createList(onSkill: (id: string) => void) {
     allOsu = result.plays.every((p) => p.score.osu);
     body.classList.toggle("from-osu", allOsu);
     // most updates change nothing on this page: leave the rows (and what is selected or focused in them) alone
-    const key = JSON.stringify([others, skill, shared, query, nCounts, nOthers, part.map((p) => [p.score.id, p.score.song, p.score.when, p.status, p.dan, p.chartDan, p.osu, p.exact, p.skills])]);
+    const key = JSON.stringify([!!result.grades, others, skill, shared, query, nCounts, nOthers, part.map((p) => [p.score.id, p.score.song, p.score.when, p.status, p.dan, p.chartDan, p.osu, p.exact, p.skills])]);
     const same = key === drawn;
     drawn = key;
     if (same) { /* keep */ } else if (part.length) {
-      const names = ["Song", "Rate", "Skill", "Etterna", "osu!", "Chart", "Worth", "Played"];
+      const names = ["Song", "Rate", "Skill", "Etterna", result.grades ? "UR" : "osu!", "Chart", "Worth", "Played"];
       body.replaceChildren(h("div", { class: "row head", role: "row" }, ...names.map((n) => h("div", { class: "c", role: "columnheader", hidden: n === "Etterna" && allOsu }, n))), ...part.map(rowOf));
     } else {
       const elsewhere = others ? nCounts : nOthers;
@@ -158,11 +166,12 @@ export function createList(onSkill: (id: string) => void) {
     el,
     set(to: Result, isShared: boolean, chosen: string) {
       if (chosen !== skill) page = 0;
+      if (!!to.grades !== !!result?.grades) { page = 0; others = false; }
       if (to !== result) {
         best = [...to.plays].sort(byWorth);
         newest = [...to.plays].sort((a, b) => (a.score.when < b.score.when ? 1 : a.score.when > b.score.when ? -1 : 0));
         const ids = [...to.rice.skills, ...to.ln.skills].map((s) => s.id);
-        windows = new Map(ids.map((id) => [id, windowOf(to.plays, id)]));
+        windows = new Map(ids.map((id) => [id, windowOf(to.plays, id, !!to.grades)]));
         const ln = to.plays.some((p) => p.side === "ln");
         const shownIds = ["", ...to.rice.skills.map((s) => s.id), ...(ln ? to.ln.skills.map((s) => s.id) : [])];
         if (chips.dataset.key !== shownIds.join()) {

@@ -38,7 +38,7 @@ export interface Play {
 }
 export interface Skill { id: string; dan: number | null; have: number; need: number; /** The least of the counted plays: a play worth more raises the skill */ floor: number | null }
 export interface Ladder { side: Side; dan: number | null; skills: Skill[] }
-export interface Result { plays: Play[]; rice: Ladder; ln: Ladder; unknown: Score[] }
+export interface Result { plays: Play[]; rice: Ladder; ln: Ladder; unknown: Score[]; /** Set when the dans are for accuracy: charts with each grade or better */ grades?: { aaa: number; aaaa: number; aaaaa: number } }
 
 const WINDOW = 20, QUORUM = 4;
 

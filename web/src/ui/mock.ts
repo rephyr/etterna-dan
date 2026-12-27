@@ -1,6 +1,8 @@
 // Dev only: shows a design with a real result, without the app behind it.
 // ?state=start | error | reading | result | partial | thin | shared | both | three
+import { cleanResult } from "../calc/clean.ts";
 import { rate } from "../calc/player.ts";
+import type { Score } from "../etterna/xml.ts";
 import type { Actions, Mount, State } from "./contract.ts";
 
 export async function preview(mount: Mount) {
@@ -27,7 +29,7 @@ export async function preview(mount: Mount) {
     files: true,
     games: ["etterna", "osu", "quaver"],
     openNames: () => { update({ kind: "reading", online: "Emi" }); setTimeout(() => update(states.result), 900); },
-    add: async () => { update(states.both); }, showGame: say("showGame"), remove: () => update(states.result),
+    add: async () => { update(states.both); }, showGame: say("showGame"), accuracy: async () => cleanResult(f.result.plays.map((p: { score: Score }) => p.score), () => undefined), spread: async () => 7.4, remove: () => update(states.result),
     board: {
       osu: true,
       list: async () => [row("Player", 13.06, { osu: { name: "Player2", dan: 10.57, skills: [10, 11, 10, 11] }, both: { dan: 13.07, skills: [13, 13, 13.3, 12.9] } }), row("Second player", 12.7), row("Third", 11.06, { only: "osu", osu: { name: "Third", dan: 11.06, skills: [11, 11, 11, 11] } })],

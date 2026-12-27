@@ -9,7 +9,7 @@ import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
 import { readClean, readOnline, readSpread } from "../web/src/etterna/online.ts";
-import { AAA, clean, spreadOf, worthOf } from "../web/src/calc/clean.ts";
+import { AAA, clean, cleanResult, spreadOf, worthOf } from "../web/src/calc/clean.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
@@ -263,4 +263,15 @@ test("tightest runs: one a chart, 200 notes, and the spread from the replay leav
   assert.deepEqual(clean([run(1, 0.998, 11), run(1, 0.999, 12), run(2, 0.9995, 13), run(3, 1, 14, 50)], () => undefined).tight, [13, 12]);
   t.mock.method(globalThis, "fetch", async () => Response.json([...Array.from({ length: 100 }, (_, i) => [i, i % 2 ? 6 : -4, 0]), [101, 180, 0]]));
   assert.equal(await readSpread("Emi", 1), 5);
+});
+
+test("a player's accuracy page has the same dans as the leaderboard, and says which runs count", () => {
+  const known = (k: string) => { const n = Number.parseInt(k.slice(1, 13), 16); return chart(1 + (n % 12), n % 3 ? ["tech", "speed"] : ["jack"]); };
+  const scores = Array.from({ length: 90 }, (_, i) => score({ id: `S${i}`, chart: key(1 + (i % 60)), wife: 0.985 + (i % 15) / 1000, judges: [1000, 0, 0, 0, 0, 0] }));
+  const page = cleanResult(scores, known), row = clean(scores, known);
+  assert.equal(page.rice.dan, row.dan);
+  assert.deepEqual(page.rice.skills.map((s) => s.dan), row.skills);
+  assert.deepEqual(page.grades, { aaa: row.aaa, aaaa: row.aaaa, aaaaa: row.aaaaa });
+  assert.equal(page.plays.filter((p) => p.status === "counts").length, 20);
+  assert.ok(page.plays.every((p) => p.score.wife >= 0.99));
 });

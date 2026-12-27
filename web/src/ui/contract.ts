@@ -94,6 +94,10 @@ export interface Actions {
   add(game: Game, name: string): Promise<void>;
   remove(game: Game): void;
   showGame?(show: Shown): void;
+  /** The accuracy dan of the player on the page, from their Etterna scores */
+  accuracy(): Promise<Result>;
+  /** Spread of the hits of one EtternaOnline score in ms, from its replay */
+  spread(id: number): Promise<number | null>;
   /** An Etterna.xml from an <input type=file> */
   openFile(file: File): void;
   /** osu!stable's scores.db and osu!.db, chosen together */
