@@ -1,4 +1,4 @@
-import { accuracyFromReplay, type OsuAccuracy } from "../calc/accuracy.ts";
+import { accuracyFromReplay, osuAccuracy, type OsuAccuracy } from "../calc/accuracy.ts";
 import { combine, exactOsu, type Combined } from "../calc/combine.ts";
 import { history, rate, type Chart, type Day, type Result } from "../calc/player.ts";
 import { Pool } from "../calc/pool.ts";
@@ -6,6 +6,7 @@ import { gunzip, RATES, Table, toRate, type RateRow } from "../calc/table.ts";
 import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } from "../etterna/folder.ts";
 import { readOnline } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
+import { readOsuFiles } from "../osu/files.ts";
 import type { Actions, Mount, State } from "../ui/contract.ts";
 import { board, readOsu, osuChart, takeLogin } from "./board.ts";
 import { drop, keep, recall } from "./memory.ts";
@@ -14,6 +15,8 @@ import { pack, unpack } from "./share.ts";
 const BASE = import.meta.env.BASE_URL;
 /** Plays whose replays are read: far more than can count, far fewer than all */
 const REPLAYS = 400;
+/** osu! charts downloaded for a scores.db without its folder: the hardest ones played well */
+const DOWNLOADS = 400;
 
 interface Extra { notes: number; eligible: boolean; rates: Map<number, RateRow> }
 interface Kept { /** EtternaOnline name and when it was fetched */ online?: { name: string; at: number; osu?: boolean }; /** osu! plays counted together with the Etterna ones */ added?: Profile; profiles: Profile[]; at: number; exact: [string, OsuAccuracy][]; extra: [string, Extra][] }
@@ -34,6 +37,8 @@ export function start(root: HTMLElement, mount: Mount) {
   let days: Day[] = [];
   let progress: { done: number; total: number } | null = null;
   let found: Found | null = null;
+  /** Opens an osu! chart from the visitor's own osu! folder */
+  let localChart: ((key: string) => Promise<File | null>) | null = null;
   let pool: Promise<Pool> | null = null;
   let online: Kept["online"];
   let added: Profile | undefined;
@@ -50,6 +55,7 @@ export function start(root: HTMLElement, mount: Mount) {
     return e && { notes: e.notes, eligible: e.eligible, at: (r) => { const row = e.rates.get(r); return row ? toRate(row) : null; } };
   };
 
+  const isOsu = () => !!online?.osu || !!profiles[at]?.files;
   const show = (state: State) => update(state);
   const fail = (error: string) => (result ? alertLine(error) : show({ kind: "start", error }));
   const alertLine = (error: string) => { problem = error; render(); };
@@ -64,7 +70,7 @@ export function start(root: HTMLElement, mount: Mount) {
       name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result, days, progress,
       needsSongs: result.unknown.some((s) => !s.osu) && !found?.songs,
       games: games && added ? { osuName: added.name, etterna: games.etterna, osu: games.osu } : undefined,
-      shared: false, error: problem, osu: online?.osu, online: online?.osu ? undefined : online?.name,
+      shared: false, error: problem, osu: isOsu(), online: isOsu() ? undefined : online?.name,
     } });
   };
   const remember = () => keep({ online, added, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
@@ -75,7 +81,7 @@ export function start(root: HTMLElement, mount: Mount) {
     progress = null;
     compute();
     render();
-    if (online?.osu || added) await rateOsu(mine);
+    if (isOsu() || added) await rateOsu(mine);
     if (found?.replays) await readReplays(mine, found.replays);
     if (mine === run && found?.songs) await rateSongs(mine, found.songs);
     if (mine !== run) return;
@@ -111,8 +117,15 @@ export function start(root: HTMLElement, mount: Mount) {
 
   /** osu! charts aren't in the table: each is downloaded and rated here */
   async function rateOsu(mine: number) {
-    const want = new Map<string, number[]>();
-    for (const s of added?.scores ?? profiles[at].scores) if (s.valid && !extra.get(s.chart)?.rates.has(s.rate)) want.set(s.chart, [...new Set([...(want.get(s.chart) ?? []), s.rate])]);
+    const want = new Map<string, number[]>(), local = localChart;
+    const from = added ?? profiles[at];
+    let list = from.scores;
+    if (from.files && !local) {
+      const hardest = new Set<string>();
+      for (const s of list.filter((s) => osuAccuracy(s.judges).stable >= 0.9).sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0))) if (hardest.size < DOWNLOADS) hardest.add(s.chart);
+      list = list.filter((s) => hardest.has(s.chart));
+    }
+    for (const s of list) if (s.valid && !extra.get(s.chart)?.rates.has(s.rate)) want.set(s.chart, [...new Set([...(want.get(s.chart) ?? []), s.rate])]);
     if (!want.size) return;
     progress = { done: 0, total: want.size };
     render();
@@ -123,7 +136,7 @@ export function start(root: HTMLElement, mount: Mount) {
       const next = async (mirrorFirst: boolean) => {
         for (let job; mine === run && (job = jobs.pop()); ) {
           const [key, rates] = job;
-          const file = await osuChart(key, mirrorFirst).catch(() => null);
+          const file = (await local?.(key).catch(() => null)) ?? (await osuChart(key, mirrorFirst).catch(() => null));
           const [chart] = file ? await p.run(file, new Map([[key, rates]]), key) : [];
           if (mine !== run) return;
           if (chart) know(key, chart.row.notes, chart.row.eligible, rates.map((r, i) => [r, chart.row.rates[i]]));
@@ -131,7 +144,7 @@ export function start(root: HTMLElement, mount: Mount) {
           if (performance.now() - last > 700) { compute(); render(); last = performance.now(); }
         }
       };
-      await Promise.all([true, true, true, true, true, false, false].map(next));
+      await Promise.all((local ? Array.from({ length: Math.max(7, p.size * 2) }, (_, i) => i % 7 < 5) : [true, true, true, true, true, false, false]).map(next));
     } catch (error) {
       console.error(error);
       pool = null;
@@ -225,6 +238,8 @@ export function start(root: HTMLElement, mount: Mount) {
       exact = new Map();
       online = name || osu ? { name: list[0].name, at: Date.now(), osu: !name } : undefined;
       added = name ? theirs?.profile : undefined;
+      if (list[0].files) exact = new Map(list.flatMap((p) => exactOsu(p.scores)));
+      else localChart = null;
       if (!name && osu) exact = new Map(exactOsu(list[0].scores));
       at = 0;
       extra = new Map();
@@ -249,7 +264,41 @@ export function start(root: HTMLElement, mount: Mount) {
     }
   }
 
+  /** scores.db and osu!.db: their own result, or added to the Etterna result on the page */
+  async function openOsuFiles(scores: File, charts: File, folder?: Folder) {
+    const join = result && !choosing && !isOsu() && !location.hash;
+    const get = async () => {
+      const [a, b] = await Promise.all([scores.arrayBuffer(), charts.arrayBuffer()]);
+      const { profiles, paths } = readOsuFiles(a, b);
+      return { list: profiles, chart: folder ? async (key: string) => { const path = paths.get(key); return path ? folder.file(path) : null; } : null };
+    };
+    if (!join) {
+      found = null;
+      return take(async () => { const f = await get(); localChart = f.chart; return f.list; });
+    }
+    const mine = opening;
+    try {
+      const f = await get();
+      if (mine !== opening || !result) return;
+      localChart = f.chart;
+      added = f.list[0];
+      problem = undefined;
+      remember();
+      await begin();
+    } catch (error) { alertLine((error as Error).message); }
+  }
+
+  /** Files chosen or dropped one by one */
+  function openFiles(files: File[]) {
+    if (!files.some((f) => /\.db$/i.test(f.name))) { if (files[0]) actions.openFile(files[0]); return; }
+    const scores = files.find((f) => /^scores.*\.db$/i.test(f.name)), charts = files.find((f) => /^osu!.*\.db$/i.test(f.name));
+    if (scores && charts) void openOsuFiles(scores, charts);
+    else fail("Choose scores.db and osu!.db together. The scores are in the first, and the second says which charts are ranked or loved.");
+  }
+
   async function openFolderObject(folder: Folder) {
+    const [scores, charts] = await Promise.all([folder.file("scores.db"), folder.file("osu!.db")]);
+    if (scores && charts) return openOsuFiles(scores, charts, folder);
     if (!result) show({ kind: "reading" });
     const f = await explore(folder);
     if (f.profiles.length) { found = f; return read(f.profiles.map((p) => p.file)); }
@@ -274,13 +323,14 @@ export function start(root: HTMLElement, mount: Mount) {
     }),
     removeOsu() { added = undefined; remember(); void begin(); },
     openName(name) { found = null; void take(async () => [await readOnline(name)], name.trim()); },
+    openOsuFiles: readOsu && openFiles,
     openFile(file) { found = null; void read([file]); },
     openDrop(data) {
       // entries are only readable during the event itself
+      const files = [...data.files];
       const entry = [...data.items].map((i) => i.webkitGetAsEntry?.()).find(Boolean);
-      const file = data.files[0];
       if (entry?.isDirectory) void openFolderObject(fromEntry(entry as FileSystemDirectoryEntry));
-      else if (file) actions.openFile(file);
+      else openFiles(files);
     },
     openFolder() {
       const pick = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
@@ -344,7 +394,7 @@ export function start(root: HTMLElement, mount: Mount) {
   async function refresh({ name, osu }: NonNullable<Kept["online"]>) {
     const mine = opening;
     if (osu && !readOsu) return;
-    const who = osu ? name : readOsu && added?.name;
+    const who = osu ? name : readOsu && !added?.files && added?.name;
     const [p, theirs] = await Promise.all([osu ? undefined : readOnline(name), who ? getOsu(who) : undefined]).then(([e, o]) => [e ?? o?.profile, o] as const, () => []);
     if (!p || mine !== opening || location.hash) return;
     if (theirs && !osu) added = theirs.profile;

@@ -83,6 +83,8 @@ export interface Actions {
   removeOsu?(): void;
   /** An Etterna.xml from an <input type=file> */
   openFile(file: File): void;
+  /** osu!stable's scores.db and osu!.db, chosen together */
+  openOsuFiles?(files: File[]): void;
   /** Pass the drop event's dataTransfer straight on: Etterna.xml, or the Etterna, Save or Songs folder */
   openDrop(data: DataTransfer): void;
   /** Opens the browser's folder picker */

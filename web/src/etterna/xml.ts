@@ -15,8 +15,10 @@ export interface Score {
   osu?: boolean;
   /** An osu! song's name without the difficulty */
   title?: string;
+  /** osu! star rating at this rate, when it is known */
+  stars?: number;
 }
-export interface Profile { name: string; scores: Score[] }
+export interface Profile { name: string; scores: Score[]; /** From osu!'s own scores.db */ files?: boolean }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const plain = (s: string) => s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, e: string) =>

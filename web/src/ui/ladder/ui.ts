@@ -45,17 +45,25 @@ export const mount: Mount = (root, actions) => {
     name.placeholder = osu === "osu" ? "osu! name" : "EtternaOnline name";
     name.setAttribute("aria-label", name.placeholder);
     osuNote.hidden = osu === "etterna";
+    osuFiles.hidden = osu === "etterna";
+    etternaFiles.hidden = osu === "osu";
     setText(osuNote, osu === "both" ? "One dan from your plays in both games. From osu!, it uses the 4K plays in your osu!mania top 200." : "Uses the 4K plays in your osu!mania top 200.");
     seat();
   }
-  const start = h("div", { class: "copy" },
-    startTitle, error,
-    sites, byName, osuNote,
+  const dbs = h("input", { type: "file", accept: ".db", multiple: true, hidden: true });
+  dbs.addEventListener("change", () => { const f = [...(dbs.files ?? [])]; dbs.value = ""; if (f.length) actions.openOsuFiles?.(f); });
+  const osuFiles = h("div", { class: "from-files" },
+    h("p", {}, "Every ranked and loved play, not only the top 200: drop your osu! folder on this page, or choose ", h("code", {}, "scores.db"), " and ", h("code", {}, "osu!.db"), " from it. This works with osu!stable. osu!lazer keeps its scores in another format."),
+    h("button", { type: "button", class: "btn", onclick: () => dbs.click() }, "Choose scores.db and osu!.db"), dbs);
+  const etternaFiles = h("div", { class: "from-files" },
     h("p", {}, "For Etterna you can also use the files on your computer. Open your Etterna folder and pick one of its profiles. This also has the scores you never uploaded."),
     h("div", { class: "buttons" },
       h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose your Etterna profile"),
       h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Choose Etterna.xml"), file),
-    h("p", {}, "You can also drop the folder or the file anywhere on this page. The file is at ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")),
+    h("p", {}, "You can also drop the folder or the file anywhere on this page. The file is at ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")));
+  const start = h("div", { class: "copy" },
+    startTitle, error,
+    sites, byName, osuNote, osuFiles, etternaFiles,
     h("p", {}, "Your files are not uploaded. They are read in this browser."));
   const readingTitle = h("h1", { tabindex: -1 });
   const reading = h("div", { class: "copy", role: "status" }, readingTitle);
@@ -126,7 +134,7 @@ export const mount: Mount = (root, actions) => {
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means the play had no replay, so its osu! accuracy is an estimate."),
       point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores. With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact."),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
-      ...(actions.openOsu ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. Their charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time."),
+      ...(actions.openOsu ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. With scores.db and osu!.db, every ranked and loved 4K play on that computer is used. The charts come from your osu! folder if you drop it. Without it, the 400 hardest you got 90% or more on are downloaded from osu! and osu.direct, and so are the charts of a top 200. Rating them in this browser takes about a minute for 200."),
         point("Both games", "Each skill takes your 20 best charts from either game. The same chart played in both counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through.")] : []),
       ...(board ? [point("Leaderboard", "It holds players who were added by their EtternaOnline or osu! name. The scores and country come from there, so a dan can't be made up. Your row updates when you look up your dan, at most once an hour, or when you add your name again. Players who connected their osu! account are ranked by both games together. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
@@ -142,7 +150,7 @@ export const mount: Mount = (root, actions) => {
   const hovering = (on: boolean) => {
     if (!on) depth = 0;
     ui.classList.toggle("dragging", on);
-    setText(drop.firstElementChild!, view && !view.shared ? "Drop your Songs folder or a new Etterna.xml" : "Drop your Etterna folder or Etterna.xml");
+    setText(drop.firstElementChild!, view && !view.shared ? "Drop your Songs folder, a new Etterna.xml or your osu! folder" : "Drop your Etterna folder, Etterna.xml or osu! folder");
   };
   window.addEventListener("dragenter", (e) => { if (files(e)) { e.preventDefault(); depth++; hovering(true); } });
   window.addEventListener("dragover", (e) => { if (files(e)) e.preventDefault(); });
