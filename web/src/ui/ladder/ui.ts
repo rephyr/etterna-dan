@@ -2,7 +2,7 @@ import "@fontsource/coiny";
 import "@fontsource-variable/maple-mono";
 import "./style.css";
 import type { Skill } from "../../calc/player.ts";
-import { SKILL_NAMES, type Mount, type Shown, type State, type View } from "../contract.ts";
+import { GAMES, SKILL_NAMES, type Game, type Mount, type Names, type Shown, type State, type View } from "../contract.ts";
 import { createBoard } from "./board.ts";
 import { createDays } from "./days.ts";
 import { count, day, h, plays, setText } from "./dom.ts";
@@ -37,44 +37,24 @@ export const mount: Mount = (root, actions) => {
   const file = h("input", { type: "file", accept: ".xml,text/xml", hidden: true });
   file.addEventListener("change", () => { const f = file.files?.[0]; file.value = ""; if (f) actions.openFile(f); });
   const error = h("p", { class: "error", role: "alert" });
-  const startTitle = h("h1", { tabindex: -1 }, "Your dan from ", h("span", { class: "whole" }, "osu!mania"), " and Etterna");
-  const name = h("input", { type: "text", name: "username", required: true, maxlength: 80, placeholder: "EtternaOnline name", "aria-label": "EtternaOnline name", autocomplete: "username", autocapitalize: "off", spellcheck: "false" });
-  const byName = h("form", { class: "by-name" }, name, h("button", { class: "btn main" }, "Get my dan"));
-  const name2 = h("input", { type: "text", maxlength: 80, placeholder: "osu! name", "aria-label": "osu! name", autocapitalize: "off", spellcheck: "false" });
-  name.after(name2);
-  type Site = "etterna" | "osu" | "both";
-  let osu: Site = "etterna";
+  const startTitle = h("h1", { tabindex: -1 }, "Your dan from ", h("span", { class: "whole" }, "osu!mania"), actions.games.includes("quaver") ? ", Quaver and Etterna" : " and Etterna");
+  const inputs = actions.games.map((g) => {
+    const label = `${g === "etterna" ? "EtternaOnline" : GAMES[g]} name`;
+    return { g, el: h("input", { type: "text", name: `${g}-name`, maxlength: 80, placeholder: label, "aria-label": label, autocapitalize: "off", spellcheck: "false" }) };
+  });
+  const byName = h("form", { class: "by-name" }, ...inputs.map((i) => i.el), h("button", { class: "btn main" }, "Get my dan"));
   byName.addEventListener("submit", (e) => {
     e.preventDefault();
-    if (!name.value.trim()) return;
-    if (osu === "both") { if (name2.value.trim()) actions.openBoth!(name.value, name2.value); }
-    else (osu === "osu" ? actions.openOsu! : actions.openName)(name.value);
+    const names: Names = Object.fromEntries(inputs.map((i) => [i.g, i.el.value.trim()]).filter(([, n]) => n));
+    if (Object.keys(names).length) actions.openNames(names); else inputs[0].el.focus();
   });
-  const site1 = h("button", { type: "button", onclick: () => from("etterna") }, "EtternaOnline");
-  const site2 = h("button", { type: "button", onclick: () => from("osu") }, "osu!");
-  const site3 = h("button", { type: "button", onclick: () => from("both") }, "Both");
-  const sites = h("div", { class: "views", role: "group", "aria-label": "Where your scores are", hidden: !actions.openOsu }, site1, site2, site3);
-  const osuNote = h("p", {}, "Uses the 4K plays in your osu!mania top 200.");
-  function from(to: Site) {
-    osu = to;
-    site1.setAttribute("aria-pressed", String(osu === "etterna"));
-    site2.setAttribute("aria-pressed", String(osu === "osu"));
-    site3.setAttribute("aria-pressed", String(osu === "both"));
-    name2.hidden = !(name2.required = osu === "both");
-    name.placeholder = osu === "osu" ? "osu! name" : "EtternaOnline name";
-    name.setAttribute("aria-label", name.placeholder);
-    osuNote.hidden = osu === "etterna";
-    osuFiles.hidden = !actions.files || osu === "etterna";
-    etternaFiles.hidden = !actions.files || osu === "osu";
-    setText(osuNote, osu === "both" ? "One dan from your plays in both games. From osu!, it uses the 4K plays in your osu!mania top 200." : "Uses the 4K plays in your osu!mania top 200.");
-    seat();
-  }
+  const note = h("p", { hidden: actions.games.length < 2 }, "One name is enough. With more, your plays from all of them make one dan.");
   const dbs = h("input", { type: "file", accept: ".db", multiple: true, hidden: true });
   dbs.addEventListener("change", () => { const f = [...(dbs.files ?? [])]; dbs.value = ""; if (f.length) actions.openOsuFiles?.(f); });
-  const osuFiles = h("div", { class: "from-files" },
+  const osuFiles = h("div", { class: "from-files", hidden: !actions.files || !actions.openOsuFiles },
     h("p", {}, "Every ranked and loved play, not only the top 200: drop your osu! folder on this page, or choose ", h("code", {}, "scores.db"), " and ", h("code", {}, "osu!.db"), " from it. This works with osu!stable. osu!lazer keeps its scores in another format."),
     h("button", { type: "button", class: "btn", onclick: () => dbs.click() }, "Choose scores.db and osu!.db"), dbs);
-  const etternaFiles = h("div", { class: "from-files" },
+  const etternaFiles = h("div", { class: "from-files", hidden: !actions.files },
     h("p", {}, "For Etterna you can also use the files on your computer. Open your Etterna folder and pick one of its profiles. This also has the scores you never uploaded."),
     h("div", { class: "buttons" },
       h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose your Etterna profile"),
@@ -82,7 +62,7 @@ export const mount: Mount = (root, actions) => {
     h("p", {}, "You can also drop the folder or the file anywhere on this page. The file is at ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")));
   const start = h("div", { class: "copy" },
     startTitle, error,
-    sites, byName, osuNote, osuFiles, etternaFiles,
+    byName, note, osuFiles, etternaFiles,
     h("p", { hidden: !actions.files }, "Your files are not uploaded. They are read in this browser."));
   const readingTitle = h("h1", { tabindex: -1 });
   const reading = h("div", { class: "copy", role: "status" }, readingTitle);
@@ -108,9 +88,9 @@ export const mount: Mount = (root, actions) => {
     timer = window.setTimeout(() => setText(copied, "Copy link"), 2500);
   } }, copied);
   const over = h("button", { type: "button", class: "btn", onclick: () => actions.forget() });
-  const dropOsu = h("button", { type: "button", class: "btn", hidden: true, onclick: () => actions.removeOsu?.() }, "Remove osu!");
-  const board = actions.board && createBoard(actions.board, (p) => { go("dan"); return p.only ? actions.openOsu?.(p.name) : p.osu && actions.openBoth ? actions.openBoth(p.name, p.osu.name) : actions.openName(p.name); });
-  const top = h("header", { class: "top" }, site, nav, h("div", { class: "acts" }, who, profile, share, dropOsu, over));
+  const drops = actions.games.slice(1).map((g) => ({ g, el: h("button", { type: "button", class: "btn", hidden: true, onclick: () => actions.remove(g) }, `Remove ${GAMES[g]}`) }));
+  const board = actions.board && createBoard(actions.board, (p) => { go("dan"); actions.openNames(p.only ? { osu: p.name } : { etterna: p.name, osu: p.osu?.name }); });
+  const top = h("header", { class: "top" }, site, nav, h("div", { class: "acts" }, who, profile, share, ...drops.map((d) => d.el), over));
 
   const danTitle = h("h1", { class: "unseen", tabindex: -1 });
   const noDan = h("div", { class: "copy no-dan" }, h("p", { class: "big" }, "No dan yet"), h("p", {}));
@@ -124,22 +104,26 @@ export const mount: Mount = (root, actions) => {
   const strip = h("div", { class: "strip" }, wrong, progress, ask);
   const hint = h("p", { class: "hint" });
 
-  // a player's other game: added by name, then both or one of them can be looked at
+  // a player's other games: added by name, then all or one of them can be looked at
+  const which = h("select", { "aria-label": "Game to add" });
+  which.addEventListener("change", () => nameFor());
   const otherName = h("input", { type: "text", required: true, maxlength: 80, autocapitalize: "off", spellcheck: "false" });
-  const addOther = h("button", { class: "btn" });
-  const otherForm = h("form", {}, otherName, addOther);
+  const addOther = h("button", { class: "btn" }, "Add");
+  const otherForm = h("form", {}, which, otherName, addOther);
+  const nameFor = () => { otherName.placeholder = `${which.value === "etterna" ? "EtternaOnline" : GAMES[which.value as Game]} name`; otherName.setAttribute("aria-label", `${otherName.placeholder} to add`); };
   otherForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (addOther.disabled || !otherName.value.trim()) return;
     addOther.disabled = true;
-    setText(otherSaid, view?.osu ? "Getting the scores from EtternaOnline" : "Getting the plays from osu!");
-    try { await (view?.osu ? actions.addEtterna! : actions.addOsu!)(otherName.value); setText(otherSaid, ""); otherName.value = ""; } catch (error) { setText(otherSaid, (error as Error).message); }
+    const game = which.value as Game;
+    setText(otherSaid, `Getting the scores from ${game === "etterna" ? "EtternaOnline" : GAMES[game]}`);
+    try { await actions.add(game, otherName.value); setText(otherSaid, ""); otherName.value = ""; } catch (error) { setText(otherSaid, (error as Error).message); }
     addOther.disabled = false;
   });
   const otherSaid = h("p", { role: "status" });
   const games = h("div", { class: "games", hidden: true }, otherForm, otherSaid);
-  const showing = (["both", "etterna", "osu"] as Shown[]).map((g) => h("button", { type: "button", onclick: () => actions.showGame?.(g) }, h("span", {}, g === "both" ? "Both" : g === "osu" ? "osu!" : "Etterna"), h("span", { class: "worth-of" })));
-  const showOf: Shown[] = ["both", "etterna", "osu"];
+  const showOf: Shown[] = ["both", ...actions.games];
+  const showing = showOf.map((g) => h("button", { type: "button", onclick: () => actions.showGame?.(g) }, h("span", {}, g === "both" ? "Both" : GAMES[g]), h("span", { class: "worth-of" })));
   const filter = h("div", { class: "filter", hidden: true }, h("div", { class: "views", role: "group", "aria-label": "Which game" }, ...showing));
   const rice = createLadder("rc", choose, [filter], [noDan, hint, games]);
   const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, rice.el);
@@ -156,8 +140,9 @@ export const mount: Mount = (root, actions) => {
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means it is an estimate, because the replay isn't there to measure it from."),
       point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores." + (actions.files ? " With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact." : "")),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
-      ...(actions.openOsu ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. The charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time." + (actions.files ? " With scores.db and osu!.db, every ranked and loved 4K play on that computer is used." : "")),
-        point("Both games", "Each skill takes your 20 best charts from either game. The same chart played in both counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through. With both games on the page you can look at them together or one at a time.")] : []),
+      ...(actions.games.includes("osu") ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. The charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time." + (actions.files ? " With scores.db and osu!.db, every ranked and loved 4K play on that computer is used." : "")),
+        ...(actions.games.includes("quaver") ? [point("Quaver", "Your Quaver name gets the 4K plays in your best 200. Quaver's timing windows are osu!'s at OD 7, so its charts are rated at OD 7 and the accuracy is exact. Long note releases are easier in Quaver, so LN dans are rougher. The charts are rated on this site's server, once for everyone, which can take a few minutes for charts nobody had before.")] : []),
+        point("Several games", "Each skill takes your 20 best charts from any of your games. The same chart played in two games counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through. You can look at the games together or one at a time.")] : []),
       ...(board ? [point("Leaderboard", "Players add themselves by logging in with osu!, or with a code in their EtternaOnline bio, and each has one row. The scores and country come from there, so a dan can't be made up. A row updates when its player's dan is looked up, at most once an hour. Players who connected both games are ranked by both together. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
@@ -204,7 +189,6 @@ export const mount: Mount = (root, actions) => {
     if (page !== "dan") (page === "how" ? howSection : board!.el).querySelector("h1")!.focus({ preventScroll: true });
   }
   function layout() { rice.layout(); if (!lnSection.hidden) ln.layout(); days.layout(); seat(); }
-  from("etterna");
   turn(false);
   let seen = 0;
   new ResizeObserver(() => { if (ui.clientWidth !== seen) { seen = ui.clientWidth; layout(); } }).observe(ui);
@@ -216,7 +200,7 @@ export const mount: Mount = (root, actions) => {
     /** plays filed under a skill, for results whose skills say less than their plays */
     const filled = (k: Skill): Skill => ({ ...k, have: Math.min(k.need, Math.max(k.have, all.filter((p) => p.skills[0] === k.id && (p.status === "counts" || p.status === "outside")).length)) });
     const several = v.profiles.length > 1 && !v.shared;
-    setText(who, v.shared ? `${v.name}'s result` : v.games ? (v.games.osuName === v.name ? v.name : `${v.name} and ${v.games.osuName}`) : v.name);
+    setText(who, v.shared ? `${v.name}'s result` : [...new Set([v.name, ...Object.values(v.names ?? {})])].join(", "));
     who.hidden = several; profile.hidden = !several;
     const names = v.profiles.join("\n");
     if (several && profile.dataset.key !== names) {
@@ -246,7 +230,7 @@ export const mount: Mount = (root, actions) => {
     const credited = all.filter((p) => p.side === "ln" && p.dan != null).length;
     lnSection.hidden = l.dan == null && !credited;
     if (!lnSection.hidden) {
-      setText(lnNote, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : v.osu || v.games?.show === "osu" ? "Its own ladder, LN 1 to 17." : "Rougher than your dan, because Etterna doesn't record releases.");
+      setText(lnNote, l.dan == null ? `No LN dan yet: ${plays(credited)} of the 4 it takes.` : all.every((p) => p.score.osu) ? "Its own ladder, LN 1 to 17." : "Rougher than your dan, because Etterna doesn't record releases.");
       ln.set({ dan: l.dan, skills: l.skills.map(filled), selected: skill }, false);
     }
 
@@ -257,13 +241,21 @@ export const mount: Mount = (root, actions) => {
       bar.setAttribute("aria-valuenow", String(done)); bar.setAttribute("aria-valuemax", String(total));
       (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${total ? done / total : 0})`;
     }
-    filter.hidden = dropOsu.hidden = !v.games;
-    games.hidden = v.shared || !!v.games || !actions.addOsu;
-    setText(addOther, v.osu ? "Add Etterna scores" : "Add osu! plays");
-    otherName.placeholder = v.osu ? "EtternaOnline name" : "osu! name";
-    otherName.setAttribute("aria-label", `${otherName.placeholder} to add`);
+    filter.hidden = !v.games;
+    const here = actions.games.filter((g) => (v.games ? g in v.games.dans : v.names && g in v.names));
+    for (const d of drops) d.el.hidden = !v.games || here[0] === d.g || !here.includes(d.g);
+    const toAdd = here.length ? actions.games.filter((g) => !here.includes(g)) : actions.games.slice(1);
+    games.hidden = v.shared || !toAdd.length;
+    if (which.dataset.key !== toAdd.join()) {
+      which.dataset.key = toAdd.join();
+      which.replaceChildren(...toAdd.map((g) => h("option", { value: g }, GAMES[g])));
+      if (toAdd.length) nameFor();
+    }
+    filter.classList.toggle("four", here.length > 2);
     if (v.games) showing.forEach((b, i) => {
       const dan = v.games!.dans[showOf[i]];
+      b.hidden = !(showOf[i] in v.games!.dans);
+      if (!i) setText(b.firstElementChild!, here.length > 2 ? "All" : "Both");
       b.setAttribute("aria-pressed", String(v.games!.show === showOf[i]));
       setText(b.lastElementChild!, dan == null ? "no dan" : `${fullName(dan, "rc")} ${dan.toFixed(2)}`);
     });
@@ -275,7 +267,7 @@ export const mount: Mount = (root, actions) => {
     wrong.hidden = !v.error;
     strip.hidden = progress.hidden && ask.hidden && wrong.hidden;
 
-    board?.me(v.shared ? undefined : v.osu ? v.name : v.online, v.osu ? "osu" : "etterna");
+    board?.me(v.shared ? undefined : v.names?.etterna ?? v.names?.osu, v.names?.etterna ? "etterna" : "osu");
     list.set(v.result, v.shared, skill);
     days.set(v.days);
   }
@@ -293,7 +285,7 @@ export const mount: Mount = (root, actions) => {
     } else {
       view = null;
       board?.me(undefined);
-      noDan.hidden = hint.hidden = dropOsu.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      noDan.hidden = hint.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
         h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
       if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from ${state.from}` : "Reading your scores");

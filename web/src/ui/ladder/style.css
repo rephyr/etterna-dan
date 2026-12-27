@@ -79,7 +79,7 @@ body { margin: 0; }
 .ladder-ui[data-state=reading] .base .step { animation: ladder-read 1.6s calc(var(--i) * 60ms) infinite; }
 @keyframes ladder-read { 0%, 60%, 100% { opacity: 1; } 20% { opacity: .35; } }
 
-.ladder-ui .about { display: grid; gap: 14px; align-content: start; }
+.ladder-ui .about { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .ladder-ui .name .big { display: block; font-size: clamp(44px, 4.4vw, 84px); line-height: 1; margin-bottom: .14em; letter-spacing: -.02em; color: oklch(var(--l) var(--c) var(--h)); }
 .ladder-ui .name .sub { display: flex; flex-wrap: wrap; gap: 0 2ch; }
 .ladder-ui .name .away { color: var(--soft); }
@@ -252,7 +252,7 @@ body { margin: 0; }
 .ladder-ui .lower > * { min-width: 0; }
 .ladder-ui .days .chart { overflow: hidden; contain: inline-size; }
 .ladder-ui .by-name { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 12px; }
-.ladder-ui .by-name input { flex: 0 1 340px; min-width: 0; }
+.ladder-ui .by-name input { flex: 0 1 230px; min-width: 0; }
 @media (max-width: 560px) { .ladder-ui .by-name input { flex: 1 1 100%; font-size: 16px; } }
 .ladder-ui .people { list-style: none; margin: 0; padding: 0; width: min(100%, 640px); display: grid; gap: 10px; }
 .ladder-ui .people button { width: 100%; min-height: 56px; padding: 10px 18px; display: flex; flex-wrap: wrap; gap: 2px 20px; align-items: baseline; align-content: center; justify-content: space-between; text-align: left; cursor: pointer; background: #1a1224; border: 1px solid #6d5580; border-radius: 12px; }
@@ -296,6 +296,9 @@ body { margin: 0; }
 .ladder-ui .games { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .ladder-ui .games form { display: flex; gap: 8px; width: 100%; max-width: 440px; }
 .ladder-ui .games input { flex: 1 1 0; min-width: 0; }
+.ladder-ui .filter.four { max-width: 520px; }
+.ladder-ui .filter.four .worth-of { width: min-content; }
+.ladder-ui .games select { flex: none; }
 .ladder-ui .games p:empty { display: none; }
 .ladder-ui .connect { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 4px 0 16px; }
 .ladder-ui .connect strong { color: var(--pink); }

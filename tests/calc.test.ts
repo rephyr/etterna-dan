@@ -1,3 +1,4 @@
+import { compact as compactQuaver, toOsuFile, toProfile as toQuaverProfile } from "../web/src/quaver/scores.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { accuracyFromJudges, accuracyFromReplay } from "../web/src/calc/accuracy.ts";
@@ -179,6 +180,28 @@ test("both games together: a chart played in both counts once, other games' char
   assert.equal(c.both.plays.filter((p) => p.status === "repeat").length, 1);
   assert.equal(c.both.rice.skills.find((s) => s.id === "tech")!.have, 10);
   assert.ok(c.etterna.rice.dan! > 9 && c.osu.rice.dan! > 9 && c.osu.plays.every((p) => p.score.osu));
+});
+
+test("Quaver plays: 4K only, rates from the mod bits, changed charts don't count", () => {
+  const play = (id: number, modifiers: number, map = {}) => ({ timestamp: "2020-04-19T22:21:07.662Z", modifiers, failed: false, count_marvelous: 960, count_perfect: 38, count_great: 2, count_good: 0, count_okay: 0, count_miss: 0, map: { id, game_mode: 1, artist: "A", title: "T", difficulty_name: "D", ...map } });
+  const list = compactQuaver([play(1, 512), play(2, 2 ** 35), play(3, 0), play(4, 2 ** 31 + 2 ** 28), play(5, 2 ** 30), play(6, 0, { game_mode: 2 }), play(7, -1), { ...play(8, 0), map: null }]);
+  assert.deepEqual(list.map((p) => [p[0], p[4], p[7]]), [[1, 140, 0], [2, 125, 0], [3, 100, 0], [4, 95, 0], [5, 100, 1], [7, 100, 0]]);
+  const { scores } = toQuaverProfile({ name: "q", plays: list });
+  assert.equal(scores[0].when, "2020-04-19 22:21:07");
+  assert.equal(scores[0].chart, "qua1");
+  // three games at once: the same chart in all of them counts once
+  const osu = toProfile({ name: "e", plays: [[1, "T", "[4K] X", "A", 100, "2024-01-01T00:00:00Z", [990, 10, 0, 0, 0, 0], 0]] }).scores;
+  const c = combine([score({ id: "S1", song: "T", rate: 100 })], osu, () => chart(10), new Map(), scores.filter((s) => s.chart === "qua3"));
+  assert.equal(c.both.plays.filter((p) => p.status === "repeat").length, 2);
+  assert.equal(c.quaver.plays.length, 1);
+});
+
+test(".qua to .osu: holds, mines, missing zeros, key sounds and indented lists", () => {
+  const notes = (qua: string) => toOsuFile(qua).split("[HitObjects]\n")[1].trim().split("\n");
+  assert.deepEqual(notes("Mode: Keys4\nTimingPoints:\n- Bpm: 120\nHitObjects:\n- Lane: 4\n  KeySounds:\n  - Sample: 1\n    Lane: 2\n- StartTime: 500\n  Lane: 1\n  EndTime: 900\n- StartTime: 700\n  Lane: 2\n  Type: Mine\n"),
+    ["448,192,0,1,0,0:0:0:0:", "64,192,500,128,0,900:0:0:0:0:"]);
+  assert.deepEqual(notes("Mode: Keys4\r\nHitObjects:\r\n  - StartTime: 680\r\n    Lane: 4\r\n    EndTime: 0\r\n"), ["448,192,680,1,0,0:0:0:0:"]);
+  assert.throws(() => toOsuFile("Mode: Keys7\nHitObjects:\n- Lane: 7\n"), /4K/);
 });
 
 test("scores.db and osu!.db: ranked and loved 4K mania only, by name, with rates, old and new versions", () => {

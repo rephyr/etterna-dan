@@ -1,5 +1,6 @@
 import type { Profile } from "../etterna/xml.ts";
 import { toProfile, type OsuPlayer, type OsuRating } from "../osu/scores.ts";
+import { toProfile as toQuaverProfile, type QuaverPlayer } from "../quaver/scores.ts";
 import type { Actions, Connect, Entry, Shown } from "../ui/contract.ts";
 
 /** Address of the Worker (board/) that keeps the leaderboard and asks osu! for scores, set when building */
@@ -63,6 +64,12 @@ export const board: Actions["board"] = URL_ ? {
 export const readOsu = URL_ && import.meta.env.VITE_OSU ? async (name: string): Promise<{ profile: Profile; known: OsuRating[] }> => {
   const player = await ask<OsuPlayer>(`/osu?name=${encodeURIComponent(name.trim())}`);
   return { profile: toProfile(player), known: player.known ?? [] };
+} : undefined;
+
+/** VITE_QUAVER says the Worker has its Quaver key. The server rates the charts: `missing` are still to come. */
+export const readQuaver = URL_ && import.meta.env.VITE_QUAVER ? async (name: string): Promise<{ profile: Profile; known: OsuRating[]; missing: number }> => {
+  const player = await ask<QuaverPlayer>(`/quaver?name=${encodeURIComponent(name.trim())}`);
+  return { profile: toQuaverProfile(player), known: player.known ?? [], missing: player.missing };
 } : undefined;
 
 /** osu.direct, a public mirror, lets a visitor have 25 charts at once and 120 a minute */

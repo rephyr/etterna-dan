@@ -35,6 +35,8 @@ npx wrangler secret put ADMIN_KEY   # lets you remove players, see worker.ts
 
 The same Worker asks osu!'s API for a player's plays and passes on `.osu` files. That needs an [osu! OAuth application](https://osu.ppy.sh/home/account/edit#oauth): run `board/set-osu-key.sh`, and use `VITE_OSU=1` when building the site.
 
+Quaver works the same way: the Worker gets a player's best 200 plays, downloads the `.qua` files and rates them once for everyone. Quaver's timing windows are osu!'s at OD 7, so its charts are rated at OD 7 with the judgements as they are. The files need a client secret from a [Quaver application](https://quavergame.com/developers/applications): run `board/set-quaver-key.sh`, and use `VITE_QUAVER=1` when building the site.
+
 ## Checks
 
 - 320 of 320 chart and rate pairs gave the same dan and skills in wasm as Mania Tracker's native build.

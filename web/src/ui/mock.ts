@@ -1,11 +1,11 @@
 // Dev only: shows a design with a real result, without the app behind it.
-// ?state=start | error | reading | result | partial | thin | shared | both
+// ?state=start | error | reading | result | partial | thin | shared | both | three
 import { rate } from "../calc/player.ts";
 import type { Actions, Mount, State } from "./contract.ts";
 
 export async function preview(mount: Mount) {
   const f = await (await fetch("/fixture.json")).json();
-  const base = { name: f.name, profiles: [f.name], profile: 0, result: f.result, days: f.history, progress: null, needsSongs: false, shared: false };
+  const base = { name: f.name, profiles: [f.name], names: { etterna: f.name }, profile: 0, result: f.result, days: f.history, progress: null, needsSongs: false, shared: false };
   const top = f.result.plays.filter((p: { status: string }) => p.status === "counts").sort((a: { dan: number }, b: { dan: number }) => b.dan - a.dan);
   const states: Record<string, State> = {
     start: { kind: "start" },
@@ -16,7 +16,8 @@ export async function preview(mount: Mount) {
     partial: { kind: "result", view: { ...base, progress: { done: 132, total: 410 }, needsSongs: true } },
     // a new player: three plays, no dan yet
     thin: { kind: "result", view: { ...base, name: "a", days: [], result: { ...rate([], () => undefined), plays: top.slice(0, 3) } } },
-    both: { kind: "result", view: { ...base, name: "Player", profiles: ["Player"], games: { osuName: "Player2", show: "both", dans: { both: 13.07, etterna: 13.06, osu: 10.57 } } } },
+    both: { kind: "result", view: { ...base, name: "Player", profiles: ["Player"], names: { etterna: "Player", osu: "Player2" }, games: { show: "both", dans: { both: 13.07, etterna: 13.06, osu: 10.57 } } } },
+    three: { kind: "result", view: { ...base, name: "Player", profiles: ["Player"], names: { etterna: "Player", osu: "Player2", quaver: "Player" }, games: { show: "both", dans: { both: 13.12, etterna: 13.06, osu: 10.57, quaver: 12.4 } } } },
     shared: { kind: "result", view: { ...base, days: [], shared: true, result: { ...f.result, unknown: [], plays: top.slice(0, 8) } } },
   };
   const row = (name: string, dan: number, more = {}) => ({ name, country: "FI", dan, skills: [dan, dan - 0.2, dan + 0.3, dan - 0.1], scores: 400, unknown: 3, at: Date.now(), ...more });
@@ -24,8 +25,9 @@ export async function preview(mount: Mount) {
   const show = () => states[new URLSearchParams(location.search).get("state") ?? "result"];
   const update = mount(document.querySelector("#app")!, {
     files: true,
-    openName: () => { update({ kind: "reading", online: "Emi" }); setTimeout(() => update(states.result), 900); },
-    openOsu: say("openOsu"), addOsu: async () => { update(states.both); }, showGame: say("showGame"), removeOsu: () => update(states.result),
+    games: ["etterna", "osu", "quaver"],
+    openNames: () => { update({ kind: "reading", online: "Emi" }); setTimeout(() => update(states.result), 900); },
+    add: async () => { update(states.both); }, showGame: say("showGame"), remove: () => update(states.result),
     board: {
       osu: true,
       list: async () => [row("Player", 13.06, { osu: { name: "Player2", dan: 10.57, skills: [10, 11, 10, 11] }, both: { dan: 13.07, skills: [13, 13, 13.3, 12.9] } }), row("Second player", 12.7), row("Third", 11.06, { only: "osu", osu: { name: "Third", dan: 11.06, skills: [11, 11, 11, 11] } })],

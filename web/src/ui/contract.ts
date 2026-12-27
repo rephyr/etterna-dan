@@ -3,8 +3,12 @@
 
 import type { Day, Play, Result } from "../calc/player.ts";
 
-/** A player with both games can look at them together or one at a time */
-export type Shown = "both" | "etterna" | "osu";
+export type Game = "etterna" | "osu" | "quaver";
+/** A player with several games can look at them together ("both", also for three) or one at a time */
+export type Shown = "both" | Game;
+export const GAMES: Record<Game, string> = { etterna: "Etterna", osu: "osu!", quaver: "Quaver" };
+/** Names of a player in one or more games */
+export type Names = Partial<Record<Game, string>>;
 
 export interface View {
   name: string;
@@ -19,19 +23,17 @@ export interface View {
   needsSongs: boolean;
   /** Someone else's shared result: `result.plays` holds only a few of the best plays, `days` is empty, no share or profile controls */
   shared: boolean;
-  /** The scores are from osu! */
-  osu?: boolean;
-  /** Set when the player has both games: which one `result` is of, and the dan of each choice */
-  games?: { osuName: string; show: Shown; dans: Record<Shown, number | null> };
-  /** The EtternaOnline name the scores came from */
-  online?: string;
+  /** The names the scores were fetched by; empty when they are from files */
+  names?: Names;
+  /** Set when the player has several games here: which one `result` is of, and the dan of each choice */
+  games?: { show: Shown; dans: Partial<Record<Shown, number | null>> };
   /** Something the visitor just opened didn't work; the result stays as it was */
   error?: string;
 }
 
 export type State =
   | { kind: "start"; error?: string }
-  | { kind: "reading"; /** Player being fetched, and from where */ online?: string; from?: "EtternaOnline" | "osu!" | "EtternaOnline and osu!" }
+  | { kind: "reading"; /** Player being fetched, and from where */ online?: string; from?: string }
   /** An Etterna folder with several profiles: the visitor picks one with pickProfile */
   | { kind: "choose"; profiles: { name: string; scores: number; last: string }[] }
   | { kind: "result"; view: View };
@@ -81,17 +83,13 @@ export interface Actions {
   files: boolean;
   /** The leaderboard; missing when the site is built without one */
   board?: { list(): Promise<Entry[]>; /** Works out a row that is already there again */ renew(name: string, game: "etterna" | "osu"): Promise<Entry>; /** Whether osu! players can be on it */ osu: boolean; connect?: Connect };
-  /** Fetches a player's scores from EtternaOnline */
-  openName(name: string): void;
-  /** Fetches a player's best 200 plays from osu!; missing when the site is built without its server */
-  openOsu?(name: string): void;
-  /** Both of a player's accounts, as one result */
-  openBoth?(name: string, osuName: string): void;
-  /** Adds a player's osu! plays to the Etterna result on the page; rejects with what went wrong */
-  addOsu?(name: string): Promise<void>;
-  removeOsu?(): void;
-  /** The other way round: adds Etterna scores to the osu! result on the page */
-  addEtterna?(name: string): Promise<void>;
+  /** The games scores can be fetched from; osu! and Quaver need the site's server */
+  games: Game[];
+  /** Fetches a player's scores by name, from one game or several as one result */
+  openNames(names: Names): void;
+  /** Adds another game to the result on the page; rejects with what went wrong */
+  add(game: Game, name: string): Promise<void>;
+  remove(game: Game): void;
   showGame?(show: Shown): void;
   /** An Etterna.xml from an <input type=file> */
   openFile(file: File): void;

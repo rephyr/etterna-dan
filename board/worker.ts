@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import charts from "../web/public/calc/charts.bin";
 import { gunzip, Table } from "../web/src/calc/table.ts";
 import { compact, type OsuPlayer } from "../web/src/osu/scores.ts";
+import { compact as compactQuaver, type QuaverPlayer } from "../web/src/quaver/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
 import { readBio } from "../web/src/etterna/online.ts";
 import { chartFile, Rater } from "./rater.ts";
@@ -10,7 +11,7 @@ import { osuEntry, verify, verifyBoth } from "./verify.ts";
 
 export { Rater };
 
-export interface Env { BOARD: DurableObjectNamespace<Board>; RATER: DurableObjectNamespace<Rater>; SITES: string; ADMIN_KEY?: string; /** osu! OAuth client, for its public API */ OSU_ID?: string; OSU_SECRET?: string; /** Another host to ask, for tests */ OSU_HOST?: string }
+export interface Env { BOARD: DurableObjectNamespace<Board>; RATER: DurableObjectNamespace<Rater>; SITES: string; ADMIN_KEY?: string; /** osu! OAuth client, for its public API */ OSU_ID?: string; OSU_SECRET?: string; /** Another host to ask, for tests */ OSU_HOST?: string; /** Quaver application, for its chart files */ QUAVER_SECRET?: string; QUAVER_HOST?: string }
 type Answer = { status: number; body: unknown };
 
 const MINUTE = 60_000;
@@ -18,6 +19,8 @@ const MINUTE = 60_000;
 const PER_MINUTE = 7, WAITING = 6, PER_VISITOR = 20, FRESH = 5 * MINUTE;
 /** osu! asks apps to stay under 60 requests a minute; a player takes 3 */
 const OSU_PER_MINUTE = 15;
+/** A player takes 5 of Quaver's 100 requests a minute; its charts take most of the others */
+const QUAVER_PER_MINUTE = 7, QUAVER_PAGES = 4;
 /** Looks at a player whose charts are being rated before what is there is taken: hours, for a long queue */
 const LOOKS = 1000;
 
@@ -29,6 +32,8 @@ export class Board extends DurableObject<Env> {
   private visitors = new Map<string, number[]>();
   private osuStarted: number[] = [];
   private osuKept = new Map<string, { at: number; player: OsuPlayer }>();
+  private quaverStarted: number[] = [];
+  private quaverKept = new Map<string, { at: number; player: OsuPlayer }>();
   private token: { value: string; until: number } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -140,6 +145,41 @@ export class Board extends DurableObject<Env> {
       console.error(error);
       return { status: 502, body: { error: "osu! didn't answer. Try again in a minute." } };
     }
+  }
+
+  /** A Quaver player's best 200 plays in 4K. Asked again while charts are being rated: the plays are kept, so only the ratings are new. */
+  async quaver(name: string, visitor: string): Promise<Answer> {
+    if (!this.env.QUAVER_SECRET) return { status: 503, body: { error: "Quaver names aren't set up on this site yet." } };
+    const now = Date.now(), id = name.toLowerCase();
+    for (const [k, v] of this.quaverKept) if (v.at < now - 30 * MINUTE) this.quaverKept.delete(k);
+    let player = this.quaverKept.get(id)?.player;
+    if (!player) {
+      if (this.tooMany(visitor)) return { status: 429, body: { error: "That's a lot of names. Try again in ten minutes." } };
+      this.quaverStarted = this.quaverStarted.filter((t) => t > now - MINUTE);
+      if (this.quaverStarted.length >= QUAVER_PER_MINUTE) return { status: 503, body: { error: "Many players are asking right now. Try again in a minute." } };
+      this.quaverStarted.push(now);
+      try {
+        const found = await this.askQuaver(`user/${encodeURIComponent(name)}`);
+        if (!found?.user) return { status: 404, body: { error: `Quaver has no player called ${name}.` } };
+        const { id: who, username, country } = found.user;
+        const pages = await Promise.all(Array.from({ length: QUAVER_PAGES }, (_, page) => this.askQuaver(`user/${who}/scores/1/best?page=${page}`)));
+        player = { id: who, name: username, country: country && country !== "XX" ? country : null, plays: compactQuaver(pages.flatMap((p) => p?.scores ?? [])) };
+        for (const k of [id, username.toLowerCase()]) this.quaverKept.set(k, { at: now, player });
+      } catch (error) {
+        console.error(String(error));
+        return { status: 502, body: { error: "Quaver didn't answer. Try again in a minute." } };
+      }
+    }
+    // plays that can't count aren't worth a download
+    const { known, missing } = await this.rater().ratings(player.plays.filter((p) => !p[7] && p[4] >= 70).map((p) => [-p[0], p[4]]));
+    return { status: 200, body: { ...player, known, missing } satisfies QuaverPlayer };
+  }
+
+  private async askQuaver(path: string): Promise<any> {
+    const r = await fetch(`${this.env.QUAVER_HOST ?? "https://api.quavergame.com"}/v2/${path}`, { headers: { "user-agent": "etterna-dan", accept: "application/json" } });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Quaver ${path.split("/")[0]}: ${r.status}`);
+    return r.json();
   }
 
   /** An osu! player's 4K plays in their top 200, by id or by "@name" */
@@ -439,6 +479,13 @@ export default {
         return send(status, body);
       }
       const { status, body } = await stub.own(step, ask.osu, ask.etterna, visitor);
+      return send(status, body);
+    }
+    if (pathname === "/quaver") {
+      if (!allowed || request.method !== "GET") return send(403, { error: "This is for the Etterna Dan site." });
+      const name = (searchParams.get("name") ?? "").trim();
+      if (!name || name.length > 80) return send(400, { error: "Type a Quaver name." });
+      const { status, body } = await env.BOARD.get(env.BOARD.idFromName("board")).quaver(name, visitor);
       return send(status, body);
     }
     if (pathname.startsWith("/osu")) {
