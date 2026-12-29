@@ -88,9 +88,13 @@ export const mount: Mount = (root, actions) => {
     timer = window.setTimeout(() => setText(copied, "Copy link"), 2500);
   } }, copied);
   const over = h("button", { type: "button", class: "btn", onclick: () => actions.forget() });
+  // Etterna.xml, or scores.db with osu!.db, from a result
+  const anyFile = h("input", { type: "file", accept: actions.openOsuFiles ? ".xml,.db" : ".xml", multiple: !!actions.openOsuFiles, hidden: true });
+  anyFile.addEventListener("change", () => { const f = [...(anyFile.files ?? [])]; anyFile.value = ""; if (f.length) (actions.openOsuFiles ?? ((l: File[]) => actions.openFile(l[0])))(f); });
+  const upload = h("button", { type: "button", class: "btn", hidden: true, onclick: () => anyFile.click() }, "Upload scores");
   const drops = actions.games.slice(1).map((g) => ({ g, el: h("button", { type: "button", class: "btn", hidden: true, onclick: () => actions.remove(g) }, `Remove ${GAMES[g]}`) }));
   const board = actions.board && createBoard(actions.board, (p, accuracy) => { acc = accuracy; go("dan"); actions.openNames(p.only ? { osu: p.name } : { etterna: p.name, osu: p.osu?.name }); });
-  const top = h("header", { class: "top" }, site, nav, h("div", { class: "acts" }, who, profile, share, ...drops.map((d) => d.el), over));
+  const top = h("header", { class: "top" }, site, nav, h("div", { class: "acts" }, who, profile, upload, anyFile, share, ...drops.map((d) => d.el), over));
 
   const danTitle = h("h1", { class: "unseen", tabindex: -1 });
   const noDan = h("div", { class: "copy no-dan" }, h("p", { class: "big" }, "No dan yet"), h("p", {}));
@@ -252,6 +256,7 @@ export const mount: Mount = (root, actions) => {
     }
     if (several) profile.value = String(v.profile);
     share.hidden = v.shared || r.dan == null || !!cleaned;
+    upload.hidden = !actions.files || v.shared;
     setText(over, v.shared ? "Check your own dan" : "Start over");
     over.classList.toggle("main", v.shared);
 
@@ -330,7 +335,7 @@ export const mount: Mount = (root, actions) => {
     ui.dataset.state = kind;
     start.hidden = kind !== "start"; reading.hidden = kind !== "reading"; chooser.hidden = kind !== "choose";
     who.hidden = true;
-    danTitle.hidden = share.hidden = over.hidden = lower.hidden = !result;
+    danTitle.hidden = share.hidden = upload.hidden = over.hidden = lower.hidden = !result;
     if (state.kind === "result") {
       if (was !== "result") { skill = ""; list.reset(); }
       show(state.view, was !== "result");

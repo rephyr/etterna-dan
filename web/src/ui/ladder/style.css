@@ -275,6 +275,8 @@ body { margin: 0; }
   .ladder-ui .acts select { flex: 1 1 0; min-width: 100px; }
   .ladder-ui .acts .said { min-width: 0; }
   .ladder-ui .copy .btn { flex: 1 1 100%; justify-content: center; }
+  .ladder-ui .games { width: 100%; }
+  .ladder-ui .games input { flex: 1 1 0; width: 0; min-width: 0; }
   .ladder-ui .buttons { justify-self: stretch; }
   .ladder-ui .skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ladder-ui .skill { padding: 16px 14px; border-bottom: 1px solid var(--line); }
