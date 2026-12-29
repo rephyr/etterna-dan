@@ -231,7 +231,7 @@ test("scores.db and osu!.db: 4K mania only, unranked too, by name, with rates, o
   assert.throws(() => readOsuFiles(buffer(scoresDb([s("d")])), buffer(osuDb(charts))), /no 4K/);
 });
 
-test("accuracy dan: each chart once, in every skillset by how much of it the chart has", () => {
+test("accuracy dan: each chart once, by how much of each skillset the chart has", () => {
   const known = (k: string) => (k === key(99) ? undefined : chart(Number.parseInt(k.slice(1, 13), 16)));
   const run = (n: number, o: Partial<Score> = {}) => score({ id: `S${n}${o.wife ?? ""}`, chart: key(n), wife: 0.998, judges: [1000, 0, 0, 0, 0, 0], sets: [10, 20, 5, 0, 0, 0, 0], ...o });
   assert.equal(clean([run(5), run(6), run(7)], known).dan, null);
@@ -239,9 +239,19 @@ test("accuracy dan: each chart once, in every skillset by how much of it the cha
   const js = (worthOf(5, 0.998, 1000) + worthOf(6, 0.998, 1000) + worthOf(7, 0.998, 1000) + worthOf(8, 0.9996, 1000)) / 4;
   assert.ok(Math.abs(c.skills[1]! - js) < 0.01 && Math.abs(c.skills[0]! - js / 2) < 0.01 && Math.abs(c.skills[2]! - js / 4) < 0.01);
   assert.ok(Math.abs(c.skills[7]! - (3 * pureOf(0.998, 1000) + pureOf(0.9996, 1000)) / 4) < 0.01);
-  const there = c.skills.filter((d) => d != null);
-  assert.ok(Math.abs(c.dan! - there.reduce((a, b) => a + b, 0) / there.length) < 0.01);
+  assert.ok(Math.abs(c.dan! - c.skills.reduce<number>((a, b) => a + (b ?? 0), 0) / 8) < 0.01);
   assert.equal(c.skills.length, ACC_SKILLS.length);
+});
+
+test("accuracy dan: jack charts stay out of technical, and the others out of chordjack", () => {
+  // Etterna says technical for both
+  const runs = [1, 2, 3, 4].map((n) => score({ id: `S${n}`, chart: key(n), wife: 0.998, judges: [1000, 0, 0, 0, 0, 0], sets: [15, 20, 20, 20, 15, 19, 21] }));
+  const of = (tile: string) => cleanResult(runs, () => chart(8, [tile]));
+  const has = (tile: string) => of(tile).rice.skills.filter((s) => s.dan).map((s) => s.id);
+  assert.deepEqual(has("jack"), ["stam", "jackspeed", "chordjack", "pure"]);
+  assert.deepEqual(has("tech"), ["stream", "jumpstream", "handstream", "stam", "technical", "pure"]);
+  assert.equal(of("jack").plays[0].skills[0], "chordjack");
+  assert.equal(of("tech").plays[0].skills[0], "technical");
 });
 
 test("EtternaOnline: the clean scores stop where the AAAs do", async (t) => {
@@ -275,7 +285,7 @@ test("the spread from a replay leaves misses out", async (t) => {
 });
 
 test("a player's accuracy page has the same dans as the leaderboard, and says which runs count", () => {
-  const known = (k: string) => chart(1 + (Number.parseInt(k.slice(1, 13), 16) % 12));
+  const known = (k: string) => chart(1 + (Number.parseInt(k.slice(1, 13), 16) % 12), [Number.parseInt(k.slice(1, 13), 16) % 2 ? "jack" : "tech"]);
   const scores = Array.from({ length: 90 }, (_, i) => score({ id: `S${i}`, chart: key(1 + (i % 60)), wife: 0.9965 + (i % 15) / 5000, judges: [1000, 0, 0, 0, 0, 0], sets: SETS.map((_, k) => 5 + ((i + k) % 7)) }));
   const page = cleanResult(scores, known), row = clean(scores, known);
   assert.equal(page.rice.dan, row.dan);
@@ -286,8 +296,8 @@ test("a player's accuracy page has the same dans as the leaderboard, and says wh
 });
 
 
-test("pure accuracy is the accuracy alone: AAA 4, AAAA 9, AAAAA over Kappa", () => {
-  assert.ok(Math.abs(pureOf(AAA) - 4) < 0.1 && Math.abs(pureOf(AAAA) - 9) < 0.1);
+test("pure accuracy is the accuracy alone: AAA 4, AAAA Beta, AAAAA over Kappa", () => {
+  assert.ok(Math.abs(pureOf(AAA) - 4) < 0.1 && Math.abs(pureOf(AAAA) - 12) < 0.1);
   assert.equal(danName(pureOf(AAAAA), "rc", PURE).name, "Justice");
   assert.equal(danName(pureOf(0.99992), "rc", PURE).name === "Justice", false);
   const run = (n: number, notes: number) => score({ id: `S${n}`, chart: key(n), wife: 0.997, judges: [notes, 0, 0, 0, 0, 0], sets: [1, 1, 1, 1, 1, 1, 1] });

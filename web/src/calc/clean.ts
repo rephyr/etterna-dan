@@ -7,6 +7,8 @@ import { rate, type Chart, type Play, type Result, type Skill } from "./player.t
 export const AAA = 0.997, AAAA = 0.99955, AAAAA = 0.999935;
 /** Etterna's skillsets, in the order `Score.sets` has them */
 export const SETS = ["stream", "jumpstream", "handstream", "stam", "jackspeed", "chordjack", "technical"];
+/** The skillsets of jack charts. Etterna gives those a high Technical and Jumpstream too, so the site's own jack tag decides where a chart belongs; stamina is for both. */
+const JACKS = ["jackspeed", "chordjack"];
 /** What an accuracy dan is the average of */
 export const ACC_SKILLS = [...SETS, "pure"];
 /** Accuracy under this is worth nothing on nearly any chart, so those scores aren't asked for */
@@ -15,7 +17,7 @@ const BEST = 20, LEAST = 4;
 
 /** A player's accuracy on the leaderboard */
 export interface Clean {
-  /** The average of the skills that are there */
+  /** The average of all the skills; one that is missing is 0 */
   dan: number | null;
   /** In the order of ACC_SKILLS: mean worth of the 20 best runs in each, one a chart; null with fewer than 4 */
   skills: (number | null)[];
@@ -47,17 +49,19 @@ export function spreadOf(wife: number): number {
  * What a run's accuracy is worth over a AAA: exponential, each ms tighter is worth 31% more than the ms before it, with no
  * end to it. From 20 to 19 ms is next to nothing, from 6 to 4 ms is 8 dans. A short chart says less, so it counts for less, little by little.
  */
-const TIMES = 54.7, PER = 3.68, AT_AAA = TIMES * Math.exp(-12.75 / PER);
-const gain = (wife: number, notes: number) => {
+const curve = (times: number, per: number) => (wife: number, notes: number) => {
   const spread = spreadOf(wife - 5e-7) * (1 + 1 / Math.sqrt(2 * Math.max(1, notes))); // EtternaOnline rounds to 0.0001%
-  return (TIMES * Math.exp(-spread / PER) - AT_AAA) * (1 - Math.exp(-notes / 100));
+  return times * (Math.exp(-spread / per) - Math.exp(-12.75 / per)) * (1 - Math.exp(-notes / 100));
 };
+const gain = curve(54.7, 3.68);
+/** Pure accuracy grows more evenly, 10% more each ms, so AAAA is a Beta and not a 9 */
+const pureGain = curve(43.57, 10.94);
 /** What a run under a AAA loses: next to nothing at 99.69%, 1.2 dans at 99.5%, 6 at 99%, and soon everything */
 const loss = (wife: number) => Math.exp(Math.max(0, spreadOf(wife) - 12.75) / 2) - 1;
 /** A run's worth: the chart's dan, and what the accuracy adds. It fits how much easier a chart has to be before the same player hits it that tight, on 9,500 runs of 15 players down to 6.5 ms. */
 export const worthOf = (dan: number, wife: number, notes: number) => dan + 3.25 + 0.877 * gain(wife, notes) - loss(wife);
-/** The dan of an accuracy alone, however hard the chart: AAA is 4, AAAA 9, and Kappa ends at AAAAA, where Justice begins */
-export const pureOf = (wife: number, notes = Infinity) => 4 + gain(wife, notes) - loss(wife);
+/** The dan of an accuracy alone, however hard the chart: AAA is 4, AAAA Beta, and Kappa ends at AAAAA, where Justice begins */
+export const pureOf = (wife: number, notes = Infinity) => 4 + pureGain(wife, notes) - loss(wife);
 
 const notesIn = (s: Score) => s.judges.reduce((a, b) => a + b, 0);
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -70,15 +74,17 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
   const mine = plays.filter((p) => p.side !== "ln");
   for (const p of mine) {
     if (p.dan == null || p.chartDan == null) continue;
-    const { sets, wife } = p.score, notes = notesIn(p.score), most = Math.max(...sets!, 0.01);
+    const { sets, wife } = p.score, notes = notesIn(p.score), jack = p.skills[0] === "jack";
     const worth = worthOf(p.chartDan, wife, notes);
     if (worth <= 0) { p.status = "low"; p.dan = null; p.bar = null; continue; }
     p.status = "outside";
     p.dan = worth;
-    // a run counts in every skillset, by how much of it the chart has
-    p.per = Object.fromEntries(SETS.map((id, i) => [id, (p.dan! * sets![i]) / most]));
+    // a run counts in the skillsets of its kind of chart, by how much of each the chart has
+    const share = SETS.map((id, i) => (id === "stam" || JACKS.includes(id) === jack ? sets![i] : 0)), most = Math.max(...share, 0.01);
+    p.per = Object.fromEntries(SETS.map((id, i) => [id, (worth * share[i]) / most]));
     p.per.pure = Math.max(0, pureOf(wife, notes));
-    p.skills = [SETS[sets!.indexOf(Math.max(...sets!))]];
+    const named = jack ? share.map((v, i) => (JACKS.includes(SETS[i]) ? v : 0)) : share;
+    p.skills = [SETS[named.indexOf(Math.max(...named))]];
   }
   const rated = mine.filter((p) => p.per);
   const skills = ACC_SKILLS.map((id): Skill => {
@@ -88,8 +94,9 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
     if (top.length >= LEAST) for (const p of top) { p.status = "counts"; (p.fills ??= []).push(id); }
     return { id, dan: top.length < LEAST ? null : mean(top.map((p) => p.per![id])), have: top.length, need: BEST, floor: top.length < BEST ? null : top[BEST - 1].per![id] };
   });
-  const there = skills.flatMap((s) => s.dan ?? []);
-  return { plays: mine, rice: { side: "rc", dan: there.length ? mean(there) : null, skills }, ln: { ...ln, dan: null }, unknown, accuracy: true };
+  // a skill with too few runs is 0, so leaving one out never helps
+  const dan = skills.some((s) => s.dan != null) ? mean(skills.map((s) => s.dan ?? 0)) : null;
+  return { plays: mine, rice: { side: "rc", dan, skills }, ln: { ...ln, dan: null }, unknown, accuracy: true };
 }
 
 /** The same, as the leaderboard keeps it */
