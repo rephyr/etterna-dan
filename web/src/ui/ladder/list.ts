@@ -117,7 +117,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
     const label = skill ? title(skillName(skill)) + " plays" : "Plays";
     setText(head, shared ? (skill ? `Best ${skillName(skill)} plays` : "Best plays") : others ? `${label} that don't count` : `${label} that count`);
     const info = skill ? [...result.rice.skills, ...result.ln.skills].find((s) => s.id === skill) : null;
-    setText(note, skill === "pure" && result.accuracy ? "Accuracy alone, however hard the chart is, on charts with 200 notes or more."
+    setText(note, skill === "pure" && result.accuracy ? "Your most accurate runs, however hard the charts are."
       : shared ? "A shared result holds only a few of the best plays."
       : others ? "Newest first."
       : info?.floor != null ? `${title(skillName(skill))} is the average of these. A new play worth more than ${info.floor.toFixed(2)} raises it.`

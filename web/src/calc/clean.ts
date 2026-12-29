@@ -10,8 +10,6 @@ export const SETS = ["stream", "jumpstream", "handstream", "stam", "jackspeed", 
 /** What an accuracy dan is the average of */
 export const ACC_SKILLS = [...SETS, "pure"];
 const BEST = 20, LEAST = 4;
-/** A run on fewer notes can be tight by luck, so it isn't in pure accuracy */
-const NOTES = 200;
 
 /** A player's accuracy on the leaderboard */
 export interface Clean {
@@ -27,7 +25,7 @@ export interface Clean {
 const erf = (x: number) => { const t = 1 / (1 + 0.3275911 * x); return 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); };
 const points = (ms: number) => (ms <= 5 ? 1 : ms <= 65 ? erf((65 - ms) / 22.7) : ms <= 180 ? ((ms - 65) * -2.75) / 115 : -2.75);
 /** [accuracy, spread]: what hits spread that far around the beat add up to, from loose to tight */
-const CURVE = Array.from({ length: 291 }, (_, i): [number, number] => {
+const CURVE = Array.from({ length: 298 }, (_, i): [number, number] => {
   const spread = 60 - i * 0.2;
   let sum = 0, all = 0;
   for (let ms = 0; ms <= 250; ms += 0.5) { const share = Math.exp((-ms * ms) / (2 * spread * spread)) * (ms ? 2 : 1); sum += share * points(ms); all += share; }
@@ -44,17 +42,18 @@ export function spreadOf(wife: number): number {
 }
 
 /**
- * How tight, over a AAA (12.75 ms): it goes by 1 / spread, so 4 ms is far over 6 ms and 19 is about 20.
- * Under 3 ms Etterna gives full points for nearly every hit, so accuracy can't tell runs apart.
+ * What a run's accuracy is worth over a AAA: exponential, each ms tighter is worth 31% more than the ms before it, with no
+ * end to it. From 20 to 19 ms is next to nothing, from 6 to 4 ms is 8 dans. A short chart says less, so it counts for less, little by little.
  */
-const tightness = (wife: number, notes: number) => 1 / Math.max(3, spreadOf(wife) * (1 + 1 / Math.sqrt(2 * Math.max(1, notes)))) - 1 / 12.75; // less sure on a short chart
-/**
- * A run's worth: the chart's dan, and what the accuracy adds. 85 fits how much easier a chart has to be before the
- * same player hits it that tight, on 9,500 runs of 15 players down to 6.5 ms; tighter than that it carries on.
- */
-export const worthOf = (dan: number, wife: number, notes: number) => dan + 3.25 + 85 * tightness(wife, notes);
+const TIMES = 54.7, PER = 3.68, AT_AAA = TIMES * Math.exp(-12.75 / PER);
+const gain = (wife: number, notes: number) => {
+  const spread = spreadOf(wife - 5e-7) * (1 + 1 / Math.sqrt(2 * Math.max(1, notes))); // EtternaOnline rounds to 0.0001%
+  return (TIMES * Math.exp(-spread / PER) - AT_AAA) * (1 - Math.exp(-notes / 100));
+};
+/** A run's worth: the chart's dan, and what the accuracy adds. It fits how much easier a chart has to be before the same player hits it that tight, on 9,500 runs of 15 players down to 6.5 ms. */
+export const worthOf = (dan: number, wife: number, notes: number) => dan + 3.25 + 0.877 * gain(wife, notes);
 /** The dan of an accuracy alone, however hard the chart: AAA is 4, AAAA 9, and Kappa ends at AAAAA, where Justice begins */
-export const pureOf = (wife: number, notes = Infinity) => Math.max(1, 4 + 96.95 * tightness(wife, notes));
+export const pureOf = (wife: number, notes = Infinity) => 4 + gain(wife, notes);
 
 const notesIn = (s: Score) => s.judges.reduce((a, b) => a + b, 0);
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -72,7 +71,7 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
     p.dan = worthOf(p.chartDan, wife, notes);
     // a run counts in every skillset, by how much of it the chart has
     p.per = Object.fromEntries(SETS.map((id, i) => [id, (p.dan! * sets![i]) / most]));
-    if (notes >= NOTES) p.per.pure = pureOf(wife, notes);
+    p.per.pure = pureOf(wife, notes);
     p.skills = [SETS[sets!.indexOf(Math.max(...sets!))]];
   }
   const rated = mine.filter((p) => p.per);

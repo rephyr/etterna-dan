@@ -284,7 +284,9 @@ test("pure accuracy is the accuracy alone: AAA 4, AAAA 9, AAAAA over Kappa", () 
   assert.equal(danName(pureOf(AAAAA), "rc", PURE).name, "Justice");
   assert.equal(danName(pureOf(0.99992), "rc", PURE).name === "Justice", false);
   const run = (n: number, notes: number) => score({ id: `S${n}`, chart: key(n), wife: 0.997, judges: [notes, 0, 0, 0, 0, 0], sets: [1, 1, 1, 1, 1, 1, 1] });
-  const pure = (runs: ReturnType<typeof run>[], dan: number) => clean(runs, (k) => ({ ...chart(dan, ["jack"]), notes: k === key(5) ? 100 : 1000 })).skills.at(-1);
+  const pure = (runs: ReturnType<typeof run>[], dan: number) => clean(runs, (k) => ({ ...chart(dan, ["jack"]), notes: 1000 })).skills.at(-1);
   assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 3), pure([1, 2, 3, 4].map((n) => run(n, 1000)), 14));
-  assert.equal(pure([1, 2, 3].map((n) => run(n, 1000)).concat(run(5, 100)), 3), null);
+  // no cutoffs: a chart counts a little more with every note, and an accuracy with every bit
+  for (let n = 20; n < 1500; n += 20) assert.ok(pureOf(0.9996, n + 20) > pureOf(0.9996, n));
+  for (let w = 0.9999; w < 0.999998; w += 0.000001) assert.ok(pureOf(w + 0.000001, 1000) > pureOf(w, 1000));
 });
