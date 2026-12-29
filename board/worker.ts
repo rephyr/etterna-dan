@@ -91,9 +91,11 @@ export class Board extends DurableObject<Env> {
     if (has ? this.tooMany(visitor) : false) return { status: 429, body: { error: "That's a lot of tries. Try again in ten minutes." } };
     if (!has) { const row = await this.joinOsu(who, visitor); if (row.status !== 200) return row; }
     let room = KEPT - Number(sql.exec("SELECT COUNT(*) AS n FROM checks WHERE osu_id = ?", who.id).one().n);
+    // pressed again while they are being asked: the ones already answered stay answered
+    const busy = sql.exec("SELECT 1 FROM checks WHERE osu_id = ? AND todo = 1 LIMIT 1", who.id).toArray().length > 0;
     for (const map of list) {
       const there = sql.exec("SELECT 1 FROM checks WHERE osu_id = ? AND map = ?", who.id, map).toArray().length;
-      if (there) sql.exec("UPDATE checks SET todo = 1, tries = 0 WHERE osu_id = ? AND map = ?", who.id, map);
+      if (there) busy || sql.exec("UPDATE checks SET todo = 1, tries = 0 WHERE osu_id = ? AND map = ?", who.id, map);
       else if (room-- > 0) sql.exec("INSERT INTO checks (osu_id, map) VALUES (?, ?)", who.id, map);
     }
     await this.ctx.storage.setAlarm(Date.now() + 1000);
