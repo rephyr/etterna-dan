@@ -59,8 +59,6 @@ export interface Entry {
   only?: "osu";
   /** Jack, tech, speed, stamina */
   skills: (number | null)[];
-  /** The Etterna dan in Etterna's own skillsets, in the order of SETS; missing for osu! players and rows from before it was there */
-  sets?: (number | null)[];
   /** From the AAAs on EtternaOnline; missing for osu! players and for rows from before it was there */
   acc?: Clean;
   /** Scores the dan is made from, and how many of them are on charts the site doesn't know */

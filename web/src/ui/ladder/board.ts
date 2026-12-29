@@ -1,6 +1,6 @@
 // The leaderboard: everyone who added themselves, all together or one country at a time.
 import { SKILL_NAMES, type Actions, type Entry, type Shown } from "../contract.ts";
-import { ACC_SKILLS, SETS } from "../../calc/clean.ts";
+import { ACC_SKILLS } from "../../calc/clean.ts";
 import { count, h, setText } from "./dom.ts";
 import { PURE } from "../../calc/labels.ts";
 import { countryName } from "./country.ts";
@@ -34,12 +34,10 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     ...ACC_SKILLS.map((id, i): Column => [SKILL_NAMES[id], (p) => p.acc?.skills[i]]),
     ["UR", (p) => (p.acc?.spread?.ms == null ? null : -p.acc.spread.ms)],
   ];
-  /** Etterna alone goes by Etterna's own skillsets */
   const DAN: Column = ["Dan", (p) => standing(p, show)?.dan];
-  const ETTERNA: Column[] = [DAN, ...SETS.map((id, i): Column => [SKILL_NAMES[id], (p) => p.sets?.[i]])];
   const GAMES: Column[] = [DAN, ...["Jack", "Tech", "Speed", "Stamina"].map((name, i): Column => [name, (p) => standing(p, show)?.skills[i]])];
   /** What the list shows and can be ranked by, more is better; players without it come last */
-  const columns = () => (acc ? ACCURACY : show === "etterna" ? ETTERNA : GAMES);
+  const columns = () => (acc ? ACCURACY : GAMES);
   const worth = (p: Entry) => columns()[by][1](p) ?? -1e9;
   let repaint = () => {};
   let all: Entry[] | null = null, mine: string | undefined, country = saved.get() ?? ALL, chosen = saved.get() != null, shown = PAGE;
@@ -259,7 +257,6 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     pick.value = country;
     const list = country === ALL ? listed : listed.filter((p) => (p.country ?? NONE) === country);
     body.classList.toggle("clean", acc);
-    body.classList.toggle("sets", !acc && show === "etterna");
     body.replaceChildren(...(list.length
       ? [h("div", { class: "row head", role: "row" }, ...["", "Player"].map((n) => h("div", { class: "c", role: "columnheader" }, n)),
         ...columns().map(([name], i) => h("div", { class: "c", role: "columnheader", "aria-sort": by !== i ? undefined : name === "UR" ? "ascending" : "descending" }, h("button", { type: "button", title: `Sort by ${i ? name : name.toLowerCase()}`, onclick: () => sort(i) }, name)))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]

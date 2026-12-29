@@ -84,15 +84,6 @@ function shares(sets: number[], jack: boolean): number[] {
   return mine.map((v) => v / most);
 }
 
-/** The normal dan in Etterna's skillsets, in the order of SETS: mean of the 20 best charts in each, null with fewer than 4 */
-export function setDans(r: Result): (number | null)[] {
-  const plays = r.plays.filter((p) => p.dan != null && p.side === "rc" && p.status !== "repeat" && p.score.sets).map((p) => ({ dan: p.dan!, share: shares(p.score.sets!, p.skills[0] === "jack") }));
-  return SETS.map((_, i) => {
-    const top = plays.map((p) => p.dan * p.share[i]).filter((v) => v > 0).sort((a, b) => b - a).slice(0, BEST);
-    return top.length < LEAST ? null : mean(top);
-  });
-}
-
 /** The accuracy dan with every run it is made from, in the shape of a dan, for the player's own page */
 export function cleanResult(scores: Score[], chart: (key: string) => Chart | undefined): Result {
   const runs = [...new Map(scores.map((s) => [s.id, s])).values()].filter((s) => s.wife >= ASKED && s.sets);

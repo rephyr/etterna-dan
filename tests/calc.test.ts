@@ -9,7 +9,7 @@ import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
 import { readClean, readOnline, readSpread } from "../web/src/etterna/online.ts";
-import { AAA, AAAA, AAAAA, ACC_SKILLS, ASKED, clean, cleanResult, measured, pureOf, setDans, SETS, spreadOf, worthOf } from "../web/src/calc/clean.ts";
+import { AAA, AAAA, AAAAA, ACC_SKILLS, ASKED, clean, cleanResult, measured, pureOf, SETS, spreadOf, worthOf } from "../web/src/calc/clean.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
@@ -314,15 +314,6 @@ test("the leaderboard's UR is from the replays of the runs in pure accuracy", ()
   assert.deepEqual(measured(c, new Map([[124, 7], [123, 8], [122, 9], [121, 8], [1, 50]])).spread, { ms: 8, have: 4, need: 20 });
   assert.equal(measured(c, new Map([[124, 7]])).spread!.ms, null);
   assert.equal("tight" in measured(c, new Map()), false);
-});
-
-test("the dan in Etterna's skillsets: each chart once, jack charts only in the jack ones", () => {
-  const known = (k: string) => chart(10, [Number.parseInt(k.slice(1, 13), 16) > 10 ? "jack" : "tech"]);
-  const plays = [1, 2, 3, 4, 11, 12, 13, 14].map((n) => score({ id: `S${n}`, chart: key(n), judges: [900, 40, 60, 0, 0, 0], sets: [10, 20, 5, 10, 11, 22, 21] }));
-  const [d, j] = [0, 4].map((i) => rate(plays, known).plays[i].dan!), near = (a: number | null, b: number) => a != null && Math.abs(a - b) < 0.02;
-  const got = setDans(rate(plays, known));
-  assert.ok(near(got[6], d) && near(got[1], (d * 20) / 21) && near(got[5], j) && near(got[4], j / 2));
-  assert.deepEqual(setDans(rate([1, 2, 3].flatMap((n) => [plays[n], { ...plays[n], id: `again${n}`, rate: 100 }]), known)), SETS.map(() => null));
 });
 
 test("osu! plays outside the top 200: which maps are asked about, and what is taken from the answer", () => {
