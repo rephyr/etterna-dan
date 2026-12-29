@@ -120,7 +120,7 @@ export function readOsuFiles(scoresDb: ArrayBuffer, osuDb: ArrayBuffer): OsuFile
         list.push({
           id: `${key}-${rate}-${list.length}`, chart: key, song: `${c.title} ${c.version.startsWith("[") ? c.version : `[${c.version}]`}`, title: c.title, pack: c.artist, steps: "", rate,
           when: Number.isFinite(when) && when > 0 ? new Date(when).toISOString().slice(0, 19).replace("T", " ") : "",
-          wife: NaN, judges: [j320, j300, j200, j100, j50, miss] as Judges, passed: true, valid: !(mods & CHANGED), osu: true, stars: c.stars.get(rate) ?? c.stars.get(100),
+          wife: NaN, judges: [j320, j300, j200, j100, j50, miss] as Judges, passed: true, valid: !(mods & CHANGED), osu: true, ranked: c.ranked, stars: c.stars.get(rate) ?? c.stars.get(100),
         });
       }
     }

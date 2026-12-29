@@ -108,7 +108,24 @@ export const mount: Mount = (root, actions) => {
   const ask = h("div", { class: "ask" }, askText, h("button", { type: "button", class: "btn main", onclick: () => actions.openFolder() }, "Choose the Songs folder"));
   const osuText = h("p", {});
   const osuFolder = h("button", { type: "button", class: "btn main", onclick: () => actions.openFolder(true) }, "Choose the osu! folder");
-  const osuAsk = h("div", { class: "ask", hidden: true }, osuText, osuFolder);
+  // plays from scores.db go on the leaderboard once osu! has confirmed them
+  let maps: number[] = [];
+  const connect = actions.board?.connect;
+  const osuBoard = h("button", { type: "button", class: "btn" });
+  const osuSaid = h("p", { role: "status" });
+  osuBoard.addEventListener("click", async () => {
+    if (!connect || osuBoard.disabled) return;
+    if (!connect.account().osu) return connect.login();
+    osuBoard.disabled = true;
+    osuSaid.classList.remove("bad");
+    setText(osuSaid, "Sending the list of charts");
+    try {
+      const got = await connect.plays(maps);
+      setText(osuSaid, `osu! is being asked about your scores on ${count(got.maps)} ranked and loved charts. Your row updates by itself in about ${got.minutes} ${got.minutes === 1 ? "minute" : "minutes"}, a bit later if some charts still have to be rated.`);
+    } catch (e) { osuSaid.classList.add("bad"); setText(osuSaid, (e as Error).message); }
+    osuBoard.disabled = false;
+  });
+  const osuAsk = h("div", { class: "ask", hidden: true }, osuText, osuFolder, osuBoard, osuSaid);
   const wrong = h("p", { class: "error", role: "alert" });
   const strip = h("div", { class: "strip" }, wrong, progress, ask, osuAsk);
   const hint = h("p", { class: "hint" });
@@ -185,7 +202,7 @@ export const mount: Mount = (root, actions) => {
       ...(actions.games.includes("osu") ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. The charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time." + (actions.files ? " With scores.db and osu!.db, every 4K play on that computer is used, unranked charts too. Without the osu! folder, only the 400 hardest charts are downloaded and rated." : "")),
         ...(actions.games.includes("quaver") ? [point("Quaver", "Your Quaver name gets the 4K plays in your best 200. Quaver's timing windows are osu!'s at OD 7, so its charts are rated at OD 7 and the accuracy is exact. Long note releases are easier in Quaver, so LN dans are rougher. The charts are rated on this site's server, once for everyone, which can take a few minutes for charts nobody had before.")] : []),
         point("Several games", "Each skill takes your 20 best charts from any of your games. The same chart played in two games counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through. You can look at the games together or one at a time.")] : []),
-      ...(board ? [point("Leaderboard", "Players add themselves by logging in with osu!, or with a code in their EtternaOnline bio, and each has one row. Finland's 100 highest rated players on EtternaOnline were added on 30 December 2026. To get off the list, log in and choose Take me off. The scores and country come from there, so a dan can't be made up. A row updates when its player's dan is looked up, at most once an hour. Players who connected both games are ranked by both together. With Etterna chosen, the skills are Etterna's own skillsets: jack charts count in JackSpeed, Chordjack and Stamina, all others in Stream, Jumpstream, Handstream, Technical and Stamina, by how much of each the chart has. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
+      ...(board ? [point("Leaderboard", "Players add themselves by logging in with osu!, or with a code in their EtternaOnline bio, and each has one row. Finland's 100 highest rated players on EtternaOnline were added on 30 December 2026. To get off the list, log in and choose Take me off. The scores and country come from there, so a dan can't be made up. For osu! that is the top 200, and with scores.db you can add your other plays on ranked and loved charts, which osu! confirms one by one. A row updates when its player's dan is looked up, at most once an hour. Players who connected both games are ranked by both together. With Etterna chosen, the skills are Etterna's own skillsets: jack charts count in JackSpeed, Chordjack and Stamina, all others in Stream, Jumpstream, Handstream, Technical and Stamina, by how much of each the chart has. Rough means more than a fifth of the scores are on charts this site doesn't know.")] : []),
       point("Colours", "A name has the colour of its dan. With plays worth the next dan or higher, the end of the name turns to the next colour, further the more of them there are."),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")), board && accuracyDoc());
@@ -316,11 +333,16 @@ export const mount: Mount = (root, actions) => {
     setText(wrong, v.error ?? "");
     wrong.hidden = !v.error;
     const o = v.osuFiles;
-    osuAsk.hidden = !o || !(o.keys || o.gone || o.unrated);
+    maps = o?.maps ?? [];
+    osuBoard.hidden = !connect || !maps.length;
+    const me = connect?.account().osu;
+    setText(osuBoard, me ? `Add to the leaderboard as ${me}` : "Log in with osu! to add these to the leaderboard");
+    osuAsk.hidden = !o || !(o.keys || o.gone || o.unrated || !osuBoard.hidden);
     if (o) {
       const out = [o.keys && `${count(o.keys)} not on 4K charts`, o.gone && `${count(o.gone)} on charts that are no longer in osu!`].filter(Boolean).join(" and ");
       setText(osuText, `${plays(o.used)} from scores.db.${out ? ` Left out: ${out}.` : ""}${o.unrated ? ` ${plays(o.unrated)} ${o.unrated === 1 ? "isn't" : "aren't"} rated yet. Your osu! folder lets this site rate them all.` : ""}`);
       osuFolder.hidden = !o.unrated;
+      if (!osuBoard.hidden) osuText.append(" The leaderboard takes the ones on ranked and loved charts, after checking them with osu!. Only the chart numbers are sent.");
     }
     strip.hidden = progress.hidden && ask.hidden && wrong.hidden && osuAsk.hidden;
 

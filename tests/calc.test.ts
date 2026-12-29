@@ -14,7 +14,7 @@ import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
 import { osuDb, scoresDb, type TestChart } from "./osu-db.ts";
-import { compact, toProfile } from "../web/src/osu/scores.ts";
+import { checkedPlays, compact, mapsToCheck, toProfile, withChecked, type OsuPlay } from "../web/src/osu/scores.ts";
 import { explain } from "../web/src/ui/contract.ts";
 import { engine } from "../tools/node-engine.ts";
 
@@ -323,6 +323,22 @@ test("the dan in Etterna's skillsets: each chart once, jack charts only in the j
   const got = setDans(rate(plays, known));
   assert.ok(near(got[6], d) && near(got[1], (d * 20) / 21) && near(got[5], j) && near(got[4], j / 2));
   assert.deepEqual(setDans(rate([1, 2, 3].flatMap((n) => [plays[n], { ...plays[n], id: `again${n}`, rate: 100 }]), known)), SETS.map(() => null));
+});
+
+test("osu! plays outside the top 200: which maps are asked about, and what is taken from the answer", () => {
+  const play = (n: number, o: Partial<Score> = {}) => score({ id: `a${n}`, chart: `osu${n}`, osu: true, ranked: true, judges: [980, 20, 0, 0, 0, 0], ...o });
+  const known = (k: string) => chart(Number(k.slice(3)) % 20, [Number(k.slice(3)) % 2 ? "jack" : "stamina"]);
+  const got = mapsToCheck(rate([play(5), play(8), play(7), play(9, { ranked: false }), play(6, { chart: "osu-abc" }), play(11, { judges: [0, 0, 0, 0, 0, 1000] })], known).plays);
+  assert.deepEqual(got, [7, 8, 5]);
+  assert.equal(mapsToCheck(rate(Array.from({ length: 300 }, (_, i) => play(i + 1)), known).plays).length, 72);
+  const map = { id: 7, cs: 4, version: "4K", mode: "mania", beatmapset: { title: "t", artist: "a" } };
+  const said = (great: number, mods: { acronym: string }[] = []) => ({ mods, statistics: { perfect: 900, great, ok: 100 - great }, ended_at: "2026-01-01T00:00:00Z", passed: true });
+  const plays = checkedPlays(map, [said(50), said(90), said(100, [{ acronym: "EZ" }]), said(10, [{ acronym: "DT" }])]);
+  assert.deepEqual(plays.map((p) => [p[0], p[4], p[6][1], p[7]]), [[7, 100, 90, 0], [7, 150, 10, 0]]);
+  assert.deepEqual(checkedPlays({ ...map, cs: 7 }, [said(50)]), []);
+  assert.deepEqual(checkedPlays(undefined, [said(50)]), []);
+  const top: OsuPlay[] = [[7, "t", "4K", "a", 100, "", [900, 95, 0, 5, 0, 0], 0], [1, "t", "4K", "a", 100, "", [1, 0, 0, 0, 0, 0], 0]];
+  assert.deepEqual(withChecked(top, plays).map((p) => [p[0], p[4], p[6][1]]), [[7, 100, 95], [1, 100, 0], [7, 150, 10]]);
 });
 
 test("why a play is too low", () => {
