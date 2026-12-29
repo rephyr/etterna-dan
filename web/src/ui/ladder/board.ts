@@ -1,6 +1,6 @@
 // The leaderboard: everyone who added themselves, all together or one country at a time.
 import { SKILL_NAMES, type Actions, type Entry, type Shown } from "../contract.ts";
-import { ACC_SKILLS } from "../../calc/clean.ts";
+import { ACC_SKILLS, SETS } from "../../calc/clean.ts";
 import { count, h, setText } from "./dom.ts";
 import { PURE } from "../../calc/labels.ts";
 import { countryName } from "./country.ts";
@@ -28,13 +28,19 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   let show: Shown = "both";
   /** Accuracy instead of dan; Etterna's scores only */
   let acc = false, by = 0;
-  /** What the accuracy leaderboard can be ranked by, more is better; null when the player has none */
-  const BY: [string, (c: NonNullable<Entry["acc"]>) => number | null][] = [
-    ["Accuracy dan", (c) => c.dan],
-    ...ACC_SKILLS.map((id) => SKILL_NAMES[id]).map((name, i): [string, (c: NonNullable<Entry["acc"]>) => number | null] => [name, (c) => c.skills[i]]),
-    ["UR", (c) => (c.spread?.ms == null ? null : -c.spread.ms)],
+  type Column = [name: string, get: (p: Entry) => number | null | undefined];
+  const ACCURACY: Column[] = [
+    ["Accuracy dan", (p) => p.acc?.dan],
+    ...ACC_SKILLS.map((id, i): Column => [SKILL_NAMES[id], (p) => p.acc?.skills[i]]),
+    ["UR", (p) => (p.acc?.spread?.ms == null ? null : -p.acc.spread.ms)],
   ];
-  const worth = (p: Entry) => (acc ? (p.acc && BY[by][1](p.acc)) ?? -1e9 : standing(p, show)?.dan ?? 0);
+  /** Etterna alone goes by Etterna's own skillsets */
+  const DAN: Column = ["Dan", (p) => standing(p, show)?.dan];
+  const ETTERNA: Column[] = [DAN, ...SETS.map((id, i): Column => [SKILL_NAMES[id], (p) => p.sets?.[i]])];
+  const GAMES: Column[] = [DAN, ...["Jack", "Tech", "Speed", "Stamina"].map((name, i): Column => [name, (p) => standing(p, show)?.skills[i]])];
+  /** What the list shows and can be ranked by, more is better; players without it come last */
+  const columns = () => (acc ? ACCURACY : show === "etterna" ? ETTERNA : GAMES);
+  const worth = (p: Entry) => columns()[by][1](p) ?? -1e9;
   let repaint = () => {};
   let all: Entry[] | null = null, mine: string | undefined, country = saved.get() ?? ALL, chosen = saved.get() != null, shown = PAGE;
 
@@ -43,18 +49,27 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => measure(!!i) }, text));
   const kind = h("div", { class: "views", role: "group", "aria-label": "Leaderboard of" }, ...kinds);
   const about = h("p", { class: "about", hidden: true }, "Etterna scores. Harder charts and tighter hits are worth more, and accuracy under a AAA quickly loses it. The dan is the average of the skills.");
-  const order = h("select", { "aria-label": "Rank by", hidden: true }, ...BY.map(([name], i) => h("option", { value: String(i) }, `By ${i ? name : "accuracy dan"}`)));
-  order.addEventListener("change", () => { by = Number(order.value); rank(show); });
+  const order = h("select", { "aria-label": "Sort by" });
+  order.addEventListener("change", () => sort(Number(order.value)));
+  function sort(to: number) { by = to; rank(show); }
   function measure(to: boolean) {
-    acc = to;
+    keep(() => { acc = to; });
     kinds.forEach((b, i) => b.setAttribute("aria-pressed", String(!!i === acc)));
     filter.hidden = acc || !api.osu;
-    order.hidden = about.hidden = !acc;
+    about.hidden = !acc;
     rank(show);
+  }
+  /** Changes the list, and stays on the same skill when the new one has it too */
+  function keep(change: () => void) {
+    const name = columns()[by][0];
+    change();
+    by = Math.max(0, columns().findIndex(([n]) => n === name));
+    order.replaceChildren(...columns().map(([n], i) => h("option", { value: String(i) }, `By ${i ? n : n.toLowerCase()}`)));
+    order.value = String(by);
   }
   /** Ranks by both games or by one of them */
   function rank(to: Shown) {
-    show = to;
+    keep(() => { show = to; });
     shows.forEach((b, i) => b.setAttribute("aria-pressed", String((["both", "etterna", "osu"] as Shown[])[i] === show)));
     shown = PAGE;
     all?.sort((a, b) => worth(b) - worth(a));
@@ -75,8 +90,9 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   const withRow = (entry: Entry) => [...(all ?? []).filter((p) => keyOf(p) !== keyOf(entry) && !(p.only && p.name === entry.osu?.name)), entry].sort((a, b) => worth(b) - worth(a));
 
   function joined(entry: Entry) {
+    by = 0;
     if (acc) measure(false);
-    if (show !== "both") rank("both");
+    rank("both");
     all = withRow(entry);
     mine = keyOf(entry);
     country = entry.country ?? NONE;
@@ -199,24 +215,24 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
       if (big && p.unknown > p.scores * ROUGH) cell.title = `${count(p.unknown)} of ${count(p.scores)} scores are on charts this site doesn't know`;
       return cell;
     };
-    const cells = () => {
-      const at = standing(p, show)!;
-      return [dan(at.dan, "", true), ...["Jack", "Tech", "Speed", "Stamina"].map((label, i) => dan(at.skills[i], label))];
-    };
+    const cells = () => columns().map(([label, get], i) => {
+      const cell = label === "UR" ? spreadCell(p.acc!) : dan(get(p) ?? null, i ? label : "", !i);
+      if (i) cell.classList.toggle("by", by === i);
+      return cell;
+    });
     const face = acc ? { dan: p.acc!.dan, over: p.acc!.over } : standing(p, show)!;
     const row = h("div", { class: isMine(p) ? "row mine" : "row", role: "row" },
       h("div", { class: "c place", role: "cell" }, String(place)),
       h("div", { class: "c who", role: "cell" }, avatar(p.name, p.avatar), h("div", { class: "called" }, h("span", { class: "named" }, h("button", { type: "button", title: `See ${p.name}'s plays`, onclick: () => open(p, acc) }, p.name), flag(p.country)), acc ? null : games(p))),
-      ...(acc ? cleanCells(p.acc!, dan) : cells()));
+      ...cells());
     colour(row, face.dan, face.over);
     return row;
   }
 
-  function cleanCells(c: NonNullable<Entry["acc"]>, dan: (v: number | null, label: string, big?: boolean) => HTMLElement) {
-    const { ms, have, need } = c.spread ?? { ms: null, have: 0, need: 0 }, last = BY.length - 1;
-    const ur = h("div", { class: by === last ? "c skill-dan ur by" : "c skill-dan ur", role: "cell", "data-name": "UR" }, ...(ms == null ? ["-"] : [h("strong", {}, (ms * 10).toFixed(1)), h("span", {}, `${ms.toFixed(2)} ms`)]));
-    ur.title = `From the replays of ${have} of the ${need} runs in pure acc`;
-    return [dan(c.dan, "", true), ...BY.slice(1, last).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; }), ur];
+  function spreadCell(c: NonNullable<Entry["acc"]>) {
+    const { ms, have, need } = c.spread ?? { ms: null, have: 0, need: 0 };
+    return h("div", { class: "c skill-dan ur", role: "cell", "data-name": "UR", title: `From the replays of ${have} of the ${need} runs in pure acc` },
+      ...(ms == null ? ["-"] : [h("strong", {}, (ms * 10).toFixed(1)), h("span", {}, `${ms.toFixed(2)} ms`)]));
   }
 
   /** The games the player is here with */
@@ -243,8 +259,10 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     pick.value = country;
     const list = country === ALL ? listed : listed.filter((p) => (p.country ?? NONE) === country);
     body.classList.toggle("clean", acc);
+    body.classList.toggle("sets", !acc && show === "etterna");
     body.replaceChildren(...(list.length
-      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", ...(acc ? BY.map(([name]) => name) : ["Dan", "Jack", "Tech", "Speed", "Stamina"])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
+      ? [h("div", { class: "row head", role: "row" }, ...["", "Player"].map((n) => h("div", { class: "c", role: "columnheader" }, n)),
+        ...columns().map(([name], i) => h("div", { class: "c", role: "columnheader", "aria-sort": by !== i ? undefined : name === "UR" ? "ascending" : "descending" }, h("button", { type: "button", title: `Sort by ${i ? name : name.toLowerCase()}`, onclick: () => sort(i) }, name)))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
       : [h("p", { class: "none" }, listed.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
     more.hidden = list.length <= shown;
   }
@@ -256,6 +274,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     const me = all?.find(isMine);
     if (me && !chosen) country = me.country ?? NONE;
   }
+  keep(() => {});
   void load();
 
   /** A page left open gets the players who came after it was loaded */

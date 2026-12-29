@@ -78,6 +78,21 @@ const notesIn = (s: Score) => s.judges.reduce((a, b) => a + b, 0);
 const round = (v: number) => Math.round(v * 100) / 100;
 const mean = (list: number[]) => round(list.reduce((a, b) => a + b, 0) / list.length);
 
+/** How much of each skillset a chart has, from 0 to 1 for the one it has most of: jack charts have the jack ones, the others the rest */
+function shares(sets: number[], jack: boolean): number[] {
+  const mine = SETS.map((id, i) => (id === "stam" || JACKS.includes(id) === jack ? sets[i] : 0)), most = Math.max(...mine, 0.01);
+  return mine.map((v) => v / most);
+}
+
+/** The normal dan in Etterna's skillsets, in the order of SETS: mean of the 20 best charts in each, null with fewer than 4 */
+export function setDans(r: Result): (number | null)[] {
+  const plays = r.plays.filter((p) => p.dan != null && p.side === "rc" && p.status !== "repeat" && p.score.sets).map((p) => ({ dan: p.dan!, share: shares(p.score.sets!, p.skills[0] === "jack") }));
+  return SETS.map((_, i) => {
+    const top = plays.map((p) => p.dan * p.share[i]).filter((v) => v > 0).sort((a, b) => b - a).slice(0, BEST);
+    return top.length < LEAST ? null : mean(top);
+  });
+}
+
 /** The accuracy dan with every run it is made from, in the shape of a dan, for the player's own page */
 export function cleanResult(scores: Score[], chart: (key: string) => Chart | undefined): Result {
   const runs = [...new Map(scores.map((s) => [s.id, s])).values()].filter((s) => s.wife >= ASKED && s.sets);
@@ -91,8 +106,8 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
     p.status = "outside";
     p.dan = worth;
     // a run counts in the skillsets of its kind of chart, by how much of each the chart has
-    const share = SETS.map((id, i) => (id === "stam" || JACKS.includes(id) === jack ? sets![i] : 0)), most = Math.max(...share, 0.01);
-    p.per = Object.fromEntries(SETS.map((id, i) => [id, (worth * share[i]) / most]));
+    const share = shares(sets!, jack);
+    p.per = Object.fromEntries(SETS.map((id, i) => [id, worth * share[i]]));
     p.per.pure = Math.max(0, pureOf(wife, notes));
     const named = jack ? share.map((v, i) => (JACKS.includes(SETS[i]) ? v : 0)) : share;
     p.skills = [SETS[named.indexOf(Math.max(...named))]];

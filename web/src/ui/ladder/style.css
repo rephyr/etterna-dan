@@ -330,11 +330,15 @@ body { margin: 0; }
 .ladder-ui .board .said.bad { color: #ffb3b8; }
 .ladder-ui .board .row { align-items: center; padding: 14px 0; grid-template-columns: 36px minmax(230px, 2fr) minmax(216px, 1.6fr) repeat(4, minmax(100px, 1fr)); }
 .ladder-ui .board .row.head { padding: 6px 0; }
+.ladder-ui .board .head button { padding: 6px 0; border: 0; background: none; }
+.ladder-ui .board .head button:hover { color: var(--text); text-decoration: underline; text-underline-offset: 5px; }
+.ladder-ui .board .head [aria-sort] { color: var(--pink); }
 .ladder-ui .board .row:not(.head) .worth b { font-size: 24px; }
 .ladder-ui .board .clean .row { grid-template-columns: 30px minmax(170px, 2.2fr) minmax(140px, 1.6fr) repeat(9, minmax(62px, 1fr)); column-gap: 12px; }
+.ladder-ui .board .sets .row { grid-template-columns: 30px minmax(190px, 2.2fr) minmax(170px, 1.7fr) repeat(7, minmax(78px, 1fr)); column-gap: 12px; }
 .ladder-ui .board .clean .who button { font-size: 20px; }
-.ladder-ui .board .clean .row:not(.head) .worth { flex-wrap: wrap; gap: 0 9px; }
-.ladder-ui .board .clean .skill-dan { display: grid; justify-items: start; gap: 0; }
+.ladder-ui .board :is(.clean, .sets) .row:not(.head) .worth { flex-wrap: wrap; gap: 0 9px; }
+.ladder-ui .board :is(.clean, .sets) .skill-dan { display: grid; justify-items: start; gap: 0; }
 .ladder-ui .board .ur strong { font-weight: 650; }
 .ladder-ui .who:not(.head *) { display: flex; align-items: center; gap: 18px; }
 .ladder-ui .who .called { min-width: 0; }
@@ -352,21 +356,21 @@ body { margin: 0; }
 .ladder-ui .board > .btn { margin-top: 16px; }
 @container board (max-width: 1080px) {
   .ladder-ui .board .rows .row.head { display: none; }
-  .ladder-ui .board .row, .ladder-ui .board .clean .row { display: grid; grid-template-columns: 26px 1fr auto; gap: 6px 10px; padding: 18px 0; }
+  .ladder-ui .board .row, .ladder-ui .board :is(.clean, .sets) .row { display: grid; grid-template-columns: 26px 1fr auto; gap: 6px 10px; padding: 18px 0; }
   .ladder-ui .board .row .worth { grid-column: 3; grid-row: 1; }
   .ladder-ui .who:not(.head *) { gap: 14px; }
   .ladder-ui .board .row .who button { font-size: 19px; }
   .ladder-ui .who .both { white-space: nowrap; }
   .ladder-ui .board .row:not(.head) .worth { display: grid; justify-items: end; gap: 0; }
   .ladder-ui .board .row:not(.head) .worth b { font-size: 20px; }
-  .ladder-ui .board .row .skill-dan { display: none; }
-  .ladder-ui .board .clean .row:not(.head) .skill-dan:is(.by, .ur) { display: flex; gap: 8px; grid-column: 2 / -1; }
+  .ladder-ui .board .row .skill-dan, .ladder-ui .board :is(.clean, .sets) .row .skill-dan { display: none; }
+  .ladder-ui .board .rows .row:not(.head) .skill-dan:is(.by, .ur) { display: flex; gap: 8px; grid-column: 2 / -1; }
   .ladder-ui .board .row .skill-dan:is(.by, .ur)::before { content: attr(data-name); color: var(--soft); font-size: 14px; }
 }
 @media (max-width: 640px) {
   .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }
   .ladder-ui .board .join input { flex: 1 1 0; }
-  .ladder-ui .board .row:not(.head), .ladder-ui .board .clean .row:not(.head) { grid-template-columns: 18px 1fr auto; }
+  .ladder-ui .board .row:not(.head), .ladder-ui .board :is(.clean, .sets) .row:not(.head) { grid-template-columns: 18px 1fr auto; }
   .ladder-ui .board .row .who button, .ladder-ui .board .clean .row .who button { font-size: 17px; }
   .ladder-ui .named { gap: 8px; }
   .ladder-ui .named .flag { width: 21px; height: 14px; }
