@@ -32,6 +32,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   const BY: [string, (c: NonNullable<Entry["acc"]>) => number | null][] = [
     ["Accuracy dan", (c) => c.dan],
     ...ACC_SKILLS.map((id) => SKILL_NAMES[id]).map((name, i): [string, (c: NonNullable<Entry["acc"]>) => number | null] => [name, (c) => c.skills[i]]),
+    ["UR", (c) => (c.spread?.ms == null ? null : -c.spread.ms)],
   ];
   const worth = (p: Entry) => (acc ? (p.acc && BY[by][1](p.acc)) ?? -1e9 : standing(p, show)?.dan ?? 0);
   let repaint = () => {};
@@ -212,7 +213,10 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   }
 
   function cleanCells(c: NonNullable<Entry["acc"]>, dan: (v: number | null, label: string, big?: boolean) => HTMLElement) {
-    return [dan(c.dan, "", true), ...BY.slice(1).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; })];
+    const { ms, have, need } = c.spread ?? { ms: null, have: 0, need: 0 }, last = BY.length - 1;
+    const ur = h("div", { class: by === last ? "c skill-dan ur by" : "c skill-dan ur", role: "cell", "data-name": "UR" }, ...(ms == null ? ["-"] : [h("strong", {}, (ms * 10).toFixed(1)), h("span", {}, `${ms.toFixed(2)} ms`)]));
+    ur.title = `From the replays of ${have} of the ${need} runs in pure acc`;
+    return [dan(c.dan, "", true), ...BY.slice(1, last).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; }), ur];
   }
 
   /** The games the player is here with */

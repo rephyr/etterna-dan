@@ -9,7 +9,7 @@ import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
 import { readClean, readOnline, readSpread } from "../web/src/etterna/online.ts";
-import { AAA, AAAA, AAAAA, ACC_SKILLS, ASKED, clean, cleanResult, pureOf, SETS, spreadOf, worthOf } from "../web/src/calc/clean.ts";
+import { AAA, AAAA, AAAAA, ACC_SKILLS, ASKED, clean, cleanResult, measured, pureOf, SETS, spreadOf, worthOf } from "../web/src/calc/clean.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
@@ -231,14 +231,14 @@ test("scores.db and osu!.db: 4K mania only, unranked too, by name, with rates, o
   assert.throws(() => readOsuFiles(buffer(scoresDb([s("d")])), buffer(osuDb(charts))), /no 4K/);
 });
 
-test("accuracy dan: each chart once, by how much of each skillset the chart has", () => {
+test("accuracy dan: every play, by how much of each skillset the chart has", () => {
   const known = (k: string) => (k === key(99) ? undefined : chart(Number.parseInt(k.slice(1, 13), 16)));
   const run = (n: number, o: Partial<Score> = {}) => score({ id: `S${n}${o.wife ?? ""}`, chart: key(n), wife: 0.998, judges: [1000, 0, 0, 0, 0, 0], sets: [10, 20, 5, 0, 0, 0, 0], ...o });
   assert.equal(clean([run(5), run(6), run(7)], known).dan, null);
   const c = clean([run(5), run(6), run(7), run(8), run(8, { wife: 0.9996 }), run(12, { wife: 0.97 }), run(13, { valid: false }), run(99)], known);
-  const js = (worthOf(5, 0.998, 1000) + worthOf(6, 0.998, 1000) + worthOf(7, 0.998, 1000) + worthOf(8, 0.9996, 1000)) / 4;
+  const js = (worthOf(5, 0.998, 1000) + worthOf(6, 0.998, 1000) + worthOf(7, 0.998, 1000) + worthOf(8, 0.998, 1000) + worthOf(8, 0.9996, 1000)) / 5;
   assert.ok(Math.abs(c.skills[1]! - js) < 0.01 && Math.abs(c.skills[0]! - js / 2) < 0.01 && Math.abs(c.skills[2]! - js / 4) < 0.01);
-  assert.ok(Math.abs(c.skills[7]! - (3 * pureOf(0.998, 1000) + pureOf(0.9996, 1000)) / 4) < 0.01);
+  assert.ok(Math.abs(c.skills[7]! - (4 * pureOf(0.998, 1000) + pureOf(0.9996, 1000)) / 5) < 0.01);
   assert.ok(Math.abs(c.dan! - c.skills.reduce<number>((a, b) => a + (b ?? 0), 0) / 8) < 0.01);
   assert.equal(c.skills.length, ACC_SKILLS.length);
 });
@@ -306,6 +306,14 @@ test("pure accuracy is the accuracy alone: AAA 4, AAAA Beta, AAAAA over Kappa", 
   // no cutoffs: a chart counts a little more with every note, and an accuracy with every bit
   for (let n = 20; n < 1500; n += 20) assert.ok(pureOf(0.9996, n + 20) > pureOf(0.9996, n));
   for (let w = 0.9999; w < 0.999998; w += 0.000001) assert.ok(pureOf(w + 0.000001, 1000) > pureOf(w, 1000));
+});
+
+test("the leaderboard's UR is from the replays of the runs in pure accuracy", () => {
+  const c = clean(Array.from({ length: 25 }, (_, i) => score({ id: `S${i}`, chart: key(i + 1), wife: 0.998 + i / 20000, judges: [1000, 0, 0, 0, 0, 0], sets: [1, 1, 1, 1, 1, 1, 1], online: 100 + i })), () => chart(5));
+  assert.deepEqual(c.tight, Array.from({ length: 20 }, (_, i) => 124 - i));
+  assert.deepEqual(measured(c, new Map([[124, 7], [123, 8], [122, 9], [121, 8], [1, 50]])).spread, { ms: 8, have: 4, need: 20 });
+  assert.equal(measured(c, new Map([[124, 7]])).spread!.ms, null);
+  assert.equal("tight" in measured(c, new Map()), false);
 });
 
 test("why a play is too low", () => {

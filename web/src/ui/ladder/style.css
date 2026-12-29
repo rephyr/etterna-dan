@@ -331,10 +331,11 @@ body { margin: 0; }
 .ladder-ui .board .row { align-items: center; padding: 14px 0; grid-template-columns: 36px minmax(230px, 2fr) minmax(216px, 1.6fr) repeat(4, minmax(100px, 1fr)); }
 .ladder-ui .board .row.head { padding: 6px 0; }
 .ladder-ui .board .row:not(.head) .worth b { font-size: 24px; }
-.ladder-ui .board .clean .row { grid-template-columns: 30px minmax(196px, 2.4fr) minmax(150px, 1.7fr) repeat(8, minmax(74px, 1fr)); column-gap: 12px; }
+.ladder-ui .board .clean .row { grid-template-columns: 30px minmax(170px, 2.2fr) minmax(140px, 1.6fr) repeat(9, minmax(62px, 1fr)); column-gap: 12px; }
 .ladder-ui .board .clean .who button { font-size: 20px; }
 .ladder-ui .board .clean .row:not(.head) .worth { flex-wrap: wrap; gap: 0 9px; }
 .ladder-ui .board .clean .skill-dan { display: grid; justify-items: start; gap: 0; }
+.ladder-ui .board .ur strong { font-weight: 650; }
 .ladder-ui .who:not(.head *) { display: flex; align-items: center; gap: 18px; }
 .ladder-ui .who .called { min-width: 0; }
 .ladder-ui .named { display: flex; align-items: center; gap: 12px; }
@@ -359,8 +360,8 @@ body { margin: 0; }
   .ladder-ui .board .row:not(.head) .worth { display: grid; justify-items: end; gap: 0; }
   .ladder-ui .board .row:not(.head) .worth b { font-size: 20px; }
   .ladder-ui .board .row .skill-dan { display: none; }
-  .ladder-ui .board .clean .row .skill-dan.by { display: flex; gap: 8px; grid-column: 2 / -1; }
-  .ladder-ui .board .row .skill-dan.by::before { content: attr(data-name); color: var(--soft); font-size: 14px; }
+  .ladder-ui .board .clean .row:not(.head) .skill-dan:is(.by, .ur) { display: flex; gap: 8px; grid-column: 2 / -1; }
+  .ladder-ui .board .row .skill-dan:is(.by, .ur)::before { content: attr(data-name); color: var(--soft); font-size: 14px; }
 }
 @media (max-width: 640px) {
   .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }

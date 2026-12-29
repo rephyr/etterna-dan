@@ -19,10 +19,21 @@ const BEST = 20, LEAST = 4;
 export interface Clean {
   /** The average of all the skills; one that is missing is 0 */
   dan: number | null;
-  /** In the order of ACC_SKILLS: mean worth of the 20 best runs in each, one a chart; null with fewer than 4 */
+  /** In the order of ACC_SKILLS: mean worth of the 20 best runs in each; null with fewer than 4 */
   skills: (number | null)[];
   /** How many skills are a higher dan than the average */
   over?: number;
+  /** EtternaOnline's numbers for the runs in pure accuracy; the server measures these from their replays */
+  tight?: number[];
+  /** Mean spread of the hits in those runs in ms (unstable rate is ten times this), and how many are measured */
+  spread?: { ms: number | null; have: number; need: number };
+}
+
+/** With the spread of the most accurate runs instead of their numbers, as far as they are measured */
+export function measured({ tight, ...rest }: Clean, spreads: Map<number, number>): Clean {
+  if (!tight) return rest;
+  const ms = tight.flatMap((id) => spreads.get(id) ?? []);
+  return { ...rest, spread: { ms: ms.length < LEAST ? null : mean(ms), have: ms.length, need: tight.length } };
 }
 
 // Etterna's points for a hit (wife3, judge 4), as a share of the most
@@ -88,9 +99,8 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
   }
   const rated = mine.filter((p) => p.per);
   const skills = ACC_SKILLS.map((id): Skill => {
-    const best = new Map<string, Play>();
-    for (const p of rated) if (p.per![id] > (best.get(p.score.chart)?.per![id] ?? 0)) best.set(p.score.chart, p);
-    const top = [...best.values()].sort((a, b) => b.per![id] - a.per![id]).slice(0, BEST);
+    // every play counts, also more than one of the same chart
+    const top = rated.filter((p) => p.per![id] > 0).sort((a, b) => b.per![id] - a.per![id]).slice(0, BEST);
     if (top.length >= LEAST) for (const p of top) { p.status = "counts"; (p.fills ??= []).push(id); }
     return { id, dan: top.length < LEAST ? null : mean(top.map((p) => p.per![id])), have: top.length, need: BEST, floor: top.length < BEST ? null : top[BEST - 1].per![id] };
   });
@@ -101,7 +111,8 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
 
 /** The same, as the leaderboard keeps it */
 export function clean(scores: Score[], chart: (key: string) => Chart | undefined): Clean {
-  const { dan, skills } = cleanResult(scores, chart).rice;
+  const { plays, rice: { dan, skills } } = cleanResult(scores, chart);
   const dans = skills.map((s) => s.dan);
-  return { dan, skills: dans, over: countOver(dans.flatMap((d) => d ?? []), dan) };
+  return { dan, skills: dans, over: countOver(dans.flatMap((d) => d ?? []), dan),
+    tight: plays.filter((p) => p.fills?.includes("pure") && p.score.online).sort((a, b) => b.per!.pure - a.per!.pure).map((p) => p.score.online!) };
 }

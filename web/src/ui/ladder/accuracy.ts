@@ -44,9 +44,11 @@ export function accuracyDoc(): HTMLElement {
     part("Pure acc",
       "Only the accuracy and the length count here, so an easy chart is worth as much as a hard one. It has a gentler curve of its own: each ms tighter is worth 10% more than the ms before it.",
       "On a long chart a AAA is about 4 and a AAAA about Beta. Above Kappa there is one more tier, Justice, which takes 20 runs around AAAAA. It is named after the player who has them."),
+    part("UR and ms on the leaderboard",
+      "The average spread of the hits in the runs in your pure acc, measured from their EtternaOnline replays, without misses. UR is ten times the ms. It is only shown and doesn't change the dan. New replays are measured a few at a time, so it can take some minutes."),
     part("The accuracy dan",
-      "Each skill is the average of your 20 best runs in it, and each chart counts once. With fewer than 20 it is the average of what is there, and it takes 4 to have a dan.",
-      "The accuracy dan is the average of all eight skills: the seven skillsets and pure acc. A skill with fewer than 4 charts is 0."),
+      "Each skill is the average of your 20 best runs in it. Every play counts, so the same chart can be in there more than once, at different rates. With fewer than 20 it is the average of what is there, and it takes 4 to have a dan.",
+      "The accuracy dan is the average of all eight skills: the seven skillsets and pure acc. A skill with fewer than 4 runs is 0."),
     part("Where the numbers come from",
       "The 31% curve was fitted on 9,500 runs of 15 players: how much easier a chart has to be before the same player hits it that tight. Those runs go down to about 6.5 ms, and tighter than that the curve just continues.",
       "The penalty under a AAA and the pure acc scale were set by feel."));

@@ -1,12 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 // @ts-ignore: wrangler gives .bin files as an ArrayBuffer
 import charts from "../web/public/calc/charts.bin";
-import { ACC_SKILLS } from "../web/src/calc/clean.ts";
+import { ACC_SKILLS, measured } from "../web/src/calc/clean.ts";
 import { gunzip, Table } from "../web/src/calc/table.ts";
 import { compact, type OsuPlayer } from "../web/src/osu/scores.ts";
 import { compact as compactQuaver, type QuaverPlayer } from "../web/src/quaver/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
-import { readBio } from "../web/src/etterna/online.ts";
+import { readBio, readSpread } from "../web/src/etterna/online.ts";
 import { chartFile, Rater } from "./rater.ts";
 import { osuEntry, verify, verifyBoth } from "./verify.ts";
 
@@ -24,6 +24,8 @@ const OSU_PER_MINUTE = 15;
 const QUAVER_PER_MINUTE = 7, QUAVER_PAGES = 4;
 /** Looks at a player whose charts are being rated before what is there is taken: hours, for a long queue */
 const LOOKS = 1000;
+/** Replays measured at a time, how often, and how often one is tried */
+const REPLAYS = 4, REPLAYS_EVERY = 15_000, REPLAY_TRIES = 3;
 
 export class Board extends DurableObject<Env> {
   private table: Promise<Table> | null = null;
@@ -51,11 +53,26 @@ export class Board extends DurableObject<Env> {
 
   list(): Entry[] {
     const sql = this.ctx.storage.sql;
+    const spreads = new Map(sql.exec("SELECT id, ms FROM replays WHERE ms IS NOT NULL").toArray().map((r) => [r.id as number, r.ms as number]));
     return sql.exec("SELECT entry FROM players UNION ALL SELECT entry FROM osu_players").toArray().map((r) => {
       const entry = JSON.parse(r.entry as string) as Entry;
       // rows from before accuracy had Etterna's skillsets get it when they are worked out again
-      return { ...entry, acc: entry.acc?.skills?.length === ACC_SKILLS.length ? entry.acc : undefined };
+      return { ...entry, acc: entry.acc?.skills?.length === ACC_SKILLS.length ? measured(entry.acc, spreads) : undefined };
     });
+  }
+
+  private replaysAt = 0;
+  /** Measures a few of the replays that are waiting. A replay never changes, so each is asked for once. */
+  private async measure() {
+    const sql = this.ctx.storage.sql;
+    if (Date.now() < this.replaysAt + REPLAYS_EVERY) return;
+    const some = sql.exec("SELECT id, name FROM replays WHERE ms IS NULL AND tries < ? ORDER BY tries, place LIMIT ?", REPLAY_TRIES, REPLAYS).toArray() as { id: number; name: string }[];
+    if (!some.length) return;
+    this.replaysAt = Date.now();
+    for (const { id, name } of some) {
+      const ms = await readSpread(name, id).catch((e) => { console.error(String(e)); return null; });
+      sql.exec("UPDATE replays SET ms = ?, tries = tries + 1 WHERE id = ?", ms, id);
+    }
   }
 
   async join(name: string, visitor: string): Promise<Answer> {
@@ -236,6 +253,7 @@ export class Board extends DurableObject<Env> {
 
   private save(entry: Entry) {
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO players (name, at, entry) VALUES (?, ?, ?)", entry.name, entry.at, JSON.stringify(entry));
+    (entry.acc?.tight ?? []).forEach((id, i) => this.ctx.storage.sql.exec("INSERT OR IGNORE INTO replays (id, name, place) VALUES (?, ?, ?)", id, entry.name, i));
   }
 
   /** Finishes players whose osu! charts were still being rated: one connected player and one osu! player each time */
@@ -284,8 +302,11 @@ export class Board extends DurableObject<Env> {
         else sql.exec("UPDATE osu_players SET tries = tries + ? WHERE id = ?", LOOKS / 5, one.id);
       }
     }
+    await this.measure();
     const left = Number(sql.exec("SELECT (SELECT COUNT(*) FROM links WHERE tries IS NOT NULL) + (SELECT COUNT(*) FROM osu_players WHERE tries IS NOT NULL) AS n").one().n);
+    const unmeasured = sql.exec("SELECT 1 FROM replays WHERE ms IS NULL AND tries < ? LIMIT 1", REPLAY_TRIES).toArray().length;
     if (left) await this.ctx.storage.setAlarm(Date.now() + Math.max(1000, 10_000 / left));
+    else if (unmeasured) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, this.replaysAt + REPLAYS_EVERY));
   }
 
   // Accounts. Logging in with osu! gives the browser a signed note saying which osu! account it is.
