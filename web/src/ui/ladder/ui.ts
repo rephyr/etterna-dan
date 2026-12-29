@@ -53,19 +53,17 @@ export const mount: Mount = (root, actions) => {
   const note = h("p", { hidden: actions.games.length < 2 }, "One name is enough. With more, your plays from all of them make one dan.");
   const dbs = h("input", { type: "file", accept: ".db", multiple: true, hidden: true });
   dbs.addEventListener("change", () => { const f = [...(dbs.files ?? [])]; dbs.value = ""; if (f.length) actions.openOsuFiles?.(f); });
-  const osuFiles = h("div", { class: "from-files", hidden: !actions.files || !actions.openOsuFiles },
-    h("p", {}, "Every ranked and loved play, not only the top 200: drop your osu! folder on this page, or choose ", h("code", {}, "scores.db"), " and ", h("code", {}, "osu!.db"), " from it. This works with osu!stable. osu!lazer keeps its scores in another format."),
-    h("button", { type: "button", class: "btn", onclick: () => dbs.click() }, "Choose scores.db and osu!.db"), dbs);
-  const etternaFiles = h("div", { class: "from-files", hidden: !actions.files },
-    h("p", {}, "For Etterna you can also use the files on your computer. Open your Etterna folder and pick one of its profiles. This also has the scores you never uploaded."),
+  const osuFiles = !!actions.openOsuFiles;
+  const fromFiles = h("div", { class: "from-files", hidden: !actions.files },
+    h("p", {}, `Or use the scores on your computer. Choose the files or drop your Etterna${osuFiles ? " or osu!" : ""} folder here. They are read in this browser, not uploaded.`),
     h("div", { class: "buttons" },
-      h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Choose your Etterna profile"),
-      h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Choose Etterna.xml"), file),
-    h("p", {}, "You can also drop the folder or the file anywhere on this page. The file is at ", h("code", {}, "Save/LocalProfiles/", h("wbr"), "00000000/Etterna.xml")));
+      h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Etterna folder"),
+      h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Etterna.xml"), file,
+      h("button", { type: "button", class: "btn", hidden: !osuFiles, onclick: () => dbs.click() }, "scores.db and osu!.db"), dbs),
+    h("p", { hidden: !osuFiles }, "osu! files work from osu!stable, not lazer."));
   const start = h("div", { class: "copy" },
     startTitle, error,
-    byName, note, osuFiles, etternaFiles,
-    h("p", { hidden: !actions.files }, "Your files are not uploaded. They are read in this browser."));
+    byName, note, fromFiles);
   const readingTitle = h("h1", { tabindex: -1 });
   const reading = h("div", { class: "copy", role: "status" }, readingTitle);
 
@@ -174,7 +172,7 @@ export const mount: Mount = (root, actions) => {
     h("dl", {},
       point("Charts", "Every chart is rated at the rate you played, with Mania Tracker's open source dan calculator."),
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means it is an estimate, because the replay isn't there to measure it from."),
-      point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores." + (actions.files ? " With files, every score is used, and the ReplaysV2 folder makes osu! accuracy exact." : "")),
+      point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores." + (actions.files ? " With Etterna.xml (in Save/LocalProfiles/00000000), every score is used, and the ReplaysV2 folder makes osu! accuracy exact." : "")),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
       ...(actions.games.includes("osu") ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. The charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time." + (actions.files ? " With scores.db and osu!.db, every ranked and loved 4K play on that computer is used." : "")),
         ...(actions.games.includes("quaver") ? [point("Quaver", "Your Quaver name gets the 4K plays in your best 200. Quaver's timing windows are osu!'s at OD 7, so its charts are rated at OD 7 and the accuracy is exact. Long note releases are easier in Quaver, so LN dans are rougher. The charts are rated on this site's server, once for everyone, which can take a few minutes for charts nobody had before.")] : []),

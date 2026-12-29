@@ -89,7 +89,7 @@ export interface Connect {
 }
 
 export interface Actions {
-  /** Whether scores can come from files on the visitor's computer; off for now, scores are only fetched by name */
+  /** Whether scores can come from files on the visitor's computer */
   files: boolean;
   /** The leaderboard; missing when the site is built without one */
   board?: { list(): Promise<Entry[]>; /** Works out a row that is already there again */ renew(name: string, game: "etterna" | "osu"): Promise<Entry>; /** Whether osu! players can be on it */ osu: boolean; connect?: Connect };

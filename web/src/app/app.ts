@@ -16,7 +16,7 @@ import { pack, unpack } from "./share.ts";
 const BASE = import.meta.env.BASE_URL;
 /** Plays whose replays are read: far more than can count, far fewer than all */
 const REPLAYS = 400;
-/** Reading score files is switched off for now: build with VITE_FILES=1 to have it back */
+/** Reading score files: on when built with VITE_FILES=1 */
 const FILES = !!import.meta.env.VITE_FILES;
 /** osu! charts downloaded for a scores.db without its folder: the hardest ones played well */
 const DOWNLOADS = 400;
@@ -504,7 +504,7 @@ export function start(root: HTMLElement, mount: Mount) {
     if (result) return render();
     const kept = await recall<Kept>();
     if (kept && !FILES) {
-      // results from files, saved before they were switched off
+      // results from files, saved by a build that had them on
       if (!kept.online) { kept.profiles = []; void drop(); }
       if (kept.added && "files" in kept.added) kept.added = undefined;
     }
