@@ -259,6 +259,16 @@ body { margin: 0; }
 .ladder-ui .how dl > div { break-inside: avoid; padding-bottom: 24px; }
 .ladder-ui .how dt { font-weight: 650; color: var(--pink); }
 .ladder-ui .how dd { color: #d8cade; max-width: 66ch; }
+.ladder-ui .doc { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 40px; max-width: 72ch; }
+.ladder-ui .doc > div { margin-top: 32px; }
+.ladder-ui .doc h3 { margin: 0 0 4px; font: inherit; font-weight: 650; color: var(--pink); }
+.ladder-ui .doc p { color: #d8cade; max-width: 66ch; }
+.ladder-ui .doc p + p { margin-top: 12px; }
+.ladder-ui .doc table { width: 100%; margin-top: 20px; border-collapse: collapse; }
+.ladder-ui .doc caption { text-align: left; color: var(--soft); padding-bottom: 8px; }
+.ladder-ui .doc :is(th, td) { text-align: left; font-weight: 400; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+.ladder-ui .doc td { white-space: nowrap; }
+.ladder-ui .doc thead th { color: var(--soft); }
 
 @media (min-width: 1900px) {
   .ladder-ui .row { min-height: 62px; }
