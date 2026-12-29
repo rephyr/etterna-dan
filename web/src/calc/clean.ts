@@ -72,7 +72,7 @@ export function cleanResult(scores: Score[], chart: (key: string) => Chart | und
     if (p.dan == null || p.chartDan == null) continue;
     const { sets, wife } = p.score, notes = notesIn(p.score), most = Math.max(...sets!, 0.01);
     const worth = worthOf(p.chartDan, wife, notes);
-    if (worth <= 0) { p.status = "low"; p.dan = null; continue; }
+    if (worth <= 0) { p.status = "low"; p.dan = null; p.bar = null; continue; }
     p.status = "outside";
     p.dan = worth;
     // a run counts in every skillset, by how much of it the chart has

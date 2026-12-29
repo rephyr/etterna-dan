@@ -223,7 +223,7 @@ export const mount: Mount = (root, actions) => {
     page = named();
     ui.dataset.page = page;
     danPage.hidden = page !== "dan"; howSection.hidden = page !== "how";
-    if (board) board.el.hidden = page !== "leaderboard";
+    if (board) { board.el.hidden = page !== "leaderboard"; void board.refresh(); }
     for (const l of links) if (l.p === page) l.el.setAttribute("aria-current", "page"); else l.el.removeAttribute("aria-current");
     document.title = page === "dan" ? "Etterna Dan" : `${PAGES.find(([p]) => p === page)![1]} - Etterna Dan`;
     if (page === "dan") layout(); // nothing can be measured while it is hidden

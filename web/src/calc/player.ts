@@ -33,7 +33,7 @@ export interface Play {
   per?: Record<string, number>; fills?: string[];
   /** osu! accuracy at OD 8, 0 to 1 */
   osu: number;
-  /** Accuracy a full clear needs, in the same measure */
+  /** Accuracy a full clear needs, in the same measure; null on an accuracy page for a run too far under a AAA */
   bar: number | null;
   /** osu! accuracy comes from the replay, not from the judgement counts */
   exact: boolean;

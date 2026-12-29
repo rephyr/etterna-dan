@@ -254,6 +254,21 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   }
   void load();
 
+  /** A page left open gets the players who came after it was loaded */
+  let looked = Date.now();
+  async function refresh() {
+    if (document.hidden || !el.checkVisibility() || Date.now() - looked < 30_000) return;
+    looked = Date.now();
+    if (!all) { said.classList.remove("bad"); setText(said, ""); return load(); }
+    const before = all, list = await api.list().catch(() => null);
+    // a row that changed here in the meantime is newer than this list
+    if (!list || all !== before) return;
+    all = list.sort((a, b) => worth(b) - worth(a));
+    if (JSON.stringify(all) !== JSON.stringify(before)) { draw(); watch(); }
+  }
+  document.addEventListener("visibilitychange", () => void refresh());
+  setInterval(() => void refresh(), 60_000);
+
   /** Someone looked up their dan: their row follows, or they hear how to get one */
   let renewed = "";
   async function renew() {
@@ -271,6 +286,8 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
 
   return {
     el,
+    /** The leaderboard was opened */
+    refresh,
     /** The name of the result on the page, and the game it's from */
     me(n: string | undefined, from: Game = "etterna") {
       const to = n && (from === "osu" ? `osu:${n}` : n);

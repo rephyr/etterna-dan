@@ -137,7 +137,10 @@ export function explain(p: Play): string {
     case "counts": return "Counts toward your dan.";
     case "outside": return "Credited, but 20 better plays already fill its skill.";
     case "repeat": return "You have a better play on this chart, and each chart counts once.";
-    case "low": return `${pct(p.osu)} is too far under the ${pct(p.bar!)} pass line.`;
+    case "low":
+      if (p.bar == null) return `${pct(p.score.wife)} is too far under a AAA (99.70%) to count toward accuracy.`;
+      if (p.osu > p.bar - 0.05) return "Part of this chart can be vibrated, and without those notes the accuracy is too low.";
+      return `${pct(p.osu)} is too far under the ${pct(p.bar)} pass line.`;
     case "failed": return "Failed, so it doesn't count.";
     case "unfinished": return "Not played to the end.";
     case "invalid": return p.score.osu ? "Played with a mod that changes the chart or the timing." : "Etterna marked this score as not valid.";

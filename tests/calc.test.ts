@@ -15,6 +15,7 @@ import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
 import { osuDb, scoresDb, type TestChart } from "./osu-db.ts";
 import { compact, toProfile } from "../web/src/osu/scores.ts";
+import { explain } from "../web/src/ui/contract.ts";
 import { engine } from "../tools/node-engine.ts";
 
 const key = (n: number) => `X${n.toString(16).padStart(12, "0")}${"0".repeat(28)}`;
@@ -295,4 +296,14 @@ test("pure accuracy is the accuracy alone: AAA 4, AAAA 9, AAAAA over Kappa", () 
   // no cutoffs: a chart counts a little more with every note, and an accuracy with every bit
   for (let n = 20; n < 1500; n += 20) assert.ok(pureOf(0.9996, n + 20) > pureOf(0.9996, n));
   for (let w = 0.9999; w < 0.999998; w += 0.000001) assert.ok(pureOf(w + 0.000001, 1000) > pureOf(w, 1000));
+});
+
+test("why a play is too low", () => {
+  const list = [score({ wife: 0.98602, judges: [980, 20, 0, 0, 0, 0], sets: [10, 0, 0, 0, 0, 0, 0] })];
+  const [loose] = cleanResult(list, () => chart(10.34)).plays;
+  assert.equal(loose.status, "low");
+  assert.equal(explain(loose), "98.60% is too far under a AAA (99.70%) to count toward accuracy.");
+  const [low] = rate([score({ judges: [300, 300, 200, 100, 50, 50] })], () => chart(10)).plays;
+  assert.equal(low.status, "low");
+  assert.match(explain(low), /is too far under the 96\.00% pass line\.$/);
 });
