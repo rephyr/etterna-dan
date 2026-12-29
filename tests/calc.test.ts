@@ -9,7 +9,7 @@ import { pack, unpack } from "../web/src/app/share.ts";
 import { explore, fromFiles } from "../web/src/etterna/folder.ts";
 import { readEtternaXml, type Score } from "../web/src/etterna/xml.ts";
 import { readClean, readOnline, readSpread } from "../web/src/etterna/online.ts";
-import { AAA, AAAA, AAAAA, clean, cleanResult, pureOf, spreadOf, worthOf } from "../web/src/calc/clean.ts";
+import { AAA, AAAA, AAAAA, ACC_SKILLS, clean, cleanResult, pureOf, SETS, spreadOf, worthOf } from "../web/src/calc/clean.ts";
 import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
@@ -144,7 +144,7 @@ test("EtternaOnline: any capitals, one row per score, 4K only, clear errors", as
   const p = await readOnline(" emi ");
   assert.equal(p.name, "Emi");
   assert.deepEqual(p.scores.map((s) => s.id).sort(), ["S1", "S2", "S3", "S50", "S70"]);
-  assert.deepEqual(p.scores[0], { id: "S1", chart: key(1), song: "s", pack: "p", steps: "Hard", rate: 115, when: "2026-01-01 10:00:00", wife: 0.955, judges: [9, 8, 7, 6, 5, 4], passed: true, valid: true });
+  assert.deepEqual(p.scores[0], { id: "S1", chart: key(1), song: "s", pack: "p", steps: "Hard", rate: 115, when: "2026-01-01 10:00:00", wife: 0.955, judges: [9, 8, 7, 6, 5, 4], passed: true, valid: true, sets: [0, 0, 0, 0, 0, 0, 0] });
   assert.equal(p.scores.find((s) => s.id === "S70")!.passed, false);
   assert.equal((await readOnline("https://etternaonline.com/users/Emi/scores")).name, "Emi");
   await assert.rejects(readOnline("em"), /no player called em\. Close names: Yumemii, Emi/);
@@ -230,16 +230,17 @@ test("scores.db and osu!.db: 4K mania only, unranked too, by name, with rates, o
   assert.throws(() => readOsuFiles(buffer(scoresDb([s("d")])), buffer(osuDb(charts))), /no 4K/);
 });
 
-test("accuracy dan: best runs of 99%, each chart once, chart and accuracy together", () => {
+test("accuracy dan: AAAs and better, each chart once, in every skillset by how much of it the chart has", () => {
   const known = (k: string) => (k === key(99) ? undefined : chart(Number.parseInt(k.slice(1, 13), 16)));
-  const run = (n: number, o: Partial<Score> = {}) => score({ id: `S${n}${o.wife ?? ""}`, chart: key(n), song: `song ${n}`, wife: 0.998, judges: [980, 20, 0, 0, 0, 0], ...o });
+  const run = (n: number, o: Partial<Score> = {}) => score({ id: `S${n}${o.wife ?? ""}`, chart: key(n), wife: 0.998, judges: [1000, 0, 0, 0, 0, 0], sets: [10, 20, 5, 0, 0, 0, 0], ...o });
   assert.equal(clean([run(5), run(6), run(7)], known).dan, null);
-  const c = clean([run(5), run(6), run(7), run(8), run(8, { wife: 0.9996 }), run(12, { wife: 0.98 }), run(13, { valid: false }), run(99)], known);
-  const add = worthOf(0, 0.998, 1000);
-  assert.ok(Math.abs(c.dan! - (5 + 6 + 7 + 3 * add + worthOf(8, 0.9996, 1000)) / 4) < 0.01);
-  assert.deepEqual([c.aaa, c.aaaa, c.aaaaa, c.top?.song], [5, 1, 0, "song 8"]);
-  assert.deepEqual(c.skills.slice(0, 4), [null, c.dan, null, null]);
-  assert.equal(ACCURACY.length, 20);
+  const c = clean([run(5), run(6), run(7), run(8), run(8, { wife: 0.9996 }), run(12, { wife: 0.9969 }), run(13, { valid: false }), run(99)], known);
+  const js = (worthOf(5, 0.998, 1000) + worthOf(6, 0.998, 1000) + worthOf(7, 0.998, 1000) + worthOf(8, 0.9996, 1000)) / 4;
+  assert.ok(Math.abs(c.skills[1]! - js) < 0.01 && Math.abs(c.skills[0]! - js / 2) < 0.01 && Math.abs(c.skills[2]! - js / 4) < 0.01);
+  assert.ok(Math.abs(c.skills[7]! - (3 * pureOf(0.998, 1000) + pureOf(0.9996, 1000)) / 4) < 0.01);
+  const there = c.skills.filter((d) => d != null);
+  assert.ok(Math.abs(c.dan! - there.reduce((a, b) => a + b, 0) / there.length) < 0.01);
+  assert.equal(c.skills.length, ACC_SKILLS.length);
 });
 
 test("EtternaOnline: the clean scores stop where the AAAs do", async (t) => {
@@ -251,41 +252,39 @@ test("EtternaOnline: the clean scores stop where the AAAs do", async (t) => {
   assert.match(asked[0], /sort=-wife/);
 });
 
-test("accuracy overall: a perfect easy chart is under a AAA on a hard one, and tighter is always worth more", () => {
-  assert.ok(Math.abs(spreadOf(0.997) - 12.75) < 0.1 && Math.abs(spreadOf(0.96) - 23) < 0.2);
-  assert.ok(worthOf(0.5, 1, 2000) < worthOf(13, 0.997, 2000));
+test("every bit of accuracy counts, and more the tighter it is", () => {
+  assert.ok(Math.abs(spreadOf(0.997) - 12.75) < 0.1 && Math.abs(spreadOf(0.96) - 23) < 0.2 && Math.abs(spreadOf(AAAAA) - 4) < 0.1);
   let last = 0;
-  for (let w = 0.97; w <= 1; w += 0.0005) { const now = worthOf(10, w, 1500); assert.ok(now >= last); last = now; }
+  for (let w = AAA; w <= 0.9999; w += 0.0001) { const now = worthOf(10, w, 1500); assert.ok(now > last); last = now; }
+  assert.ok(worthOf(10, 0.9994, 1500) - worthOf(10, 0.9985, 1500) > 1.5);
+  assert.ok(pureOf(0.9999) - pureOf(0.9998) > 3 * (pureOf(0.9971) - pureOf(0.997)));
+  assert.ok(worthOf(12, AAA, 1500) > worthOf(6, AAA, 1500) + 5.9);
   assert.ok(worthOf(10, 0.9996, 60) < worthOf(10, 0.9996, 3000));
 });
 
-test("tightest runs: one a chart, 200 notes, and the spread from the replay leaves misses out", async (t) => {
-  const run = (n: number, wife: number, online: number, notes = 300) => score({ id: `S${online}`, chart: key(n), wife, online, judges: [notes, 0, 0, 0, 0, 0] });
-  assert.deepEqual(clean([run(1, 0.998, 11), run(1, 0.999, 12), run(2, 0.9995, 13), run(3, 1, 14, 50)], () => undefined).tight, [13, 12]);
+test("the spread from a replay leaves misses out", async (t) => {
   t.mock.method(globalThis, "fetch", async () => Response.json([...Array.from({ length: 100 }, (_, i) => [i, i % 2 ? 6 : -4, 0]), [101, 180, 0]]));
   assert.equal(await readSpread("Emi", 1), 5);
 });
 
 test("a player's accuracy page has the same dans as the leaderboard, and says which runs count", () => {
-  const known = (k: string) => { const n = Number.parseInt(k.slice(1, 13), 16); return chart(1 + (n % 12), n % 3 ? ["tech", "speed"] : ["jack"]); };
-  const scores = Array.from({ length: 90 }, (_, i) => score({ id: `S${i}`, chart: key(1 + (i % 60)), wife: 0.985 + (i % 15) / 1000, judges: [1000, 0, 0, 0, 0, 0] }));
+  const known = (k: string) => chart(1 + (Number.parseInt(k.slice(1, 13), 16) % 12));
+  const scores = Array.from({ length: 90 }, (_, i) => score({ id: `S${i}`, chart: key(1 + (i % 60)), wife: 0.9965 + (i % 15) / 5000, judges: [1000, 0, 0, 0, 0, 0], sets: SETS.map((_, k) => 5 + ((i + k) % 7)) }));
   const page = cleanResult(scores, known), row = clean(scores, known);
   assert.equal(page.rice.dan, row.dan);
   assert.deepEqual(page.rice.skills.map((s) => s.dan), row.skills);
-  assert.deepEqual(page.grades, { aaa: row.aaa, aaaa: row.aaaa, aaaaa: row.aaaaa });
-  assert.equal(page.plays.filter((p) => p.status === "counts").length, 20);
-  assert.ok(page.plays.every((p) => p.score.wife >= 0.99));
-  assert.equal(page.rice.skills.at(-1)!.id, "pure");
+  assert.deepEqual(page.rice.skills.map((s) => s.id), ACC_SKILLS);
+  for (const s of page.rice.skills) assert.equal(page.plays.filter((p) => p.fills?.includes(s.id)).length, 20);
+  assert.ok(page.plays.every((p) => p.score.wife >= AAA));
 });
 
-test("pure accuracy counts the grades alone: AAA 4, AAAA 12, AAAAA over Kappa", () => {
-  assert.equal(pureOf(AAA), 4);
-  assert.ok(Math.abs(pureOf(AAAA) - 12) < 0.2);
-  assert.ok(danName(pureOf(AAAAA), "rc", PURE).name === "Justice" && danName(pureOf(AAAAA - 1e-6), "rc", PURE).name === "Kappa" && danName(25, "rc").name === "Kappa" && pureOf(0.99) === 1);
-  // the chart's dan makes no difference, a short chart isn't in it
-  const run = (n: number, notes: number) => score({ id: `S${n}`, chart: key(n), wife: 0.997, judges: [notes, 0, 0, 0, 0, 0] });
+
+test("pure accuracy is the accuracy alone: AAA 4, AAAA 9, AAAAA over Kappa", () => {
+  assert.ok(Math.abs(pureOf(AAA) - 4) < 0.1 && Math.abs(pureOf(AAAA) - 9) < 0.1);
+  assert.equal(danName(pureOf(AAAAA), "rc", PURE).name, "Justice");
+  assert.equal(danName(pureOf(0.99992), "rc", PURE).name === "Justice", false);
+  const run = (n: number, notes: number) => score({ id: `S${n}`, chart: key(n), wife: 0.997, judges: [notes, 0, 0, 0, 0, 0], sets: [1, 1, 1, 1, 1, 1, 1] });
   const pure = (runs: ReturnType<typeof run>[], dan: number) => clean(runs, (k) => ({ ...chart(dan, ["jack"]), notes: k === key(5) ? 100 : 1000 })).skills.at(-1);
-  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 3), 4);
-  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 14), 4);
+  assert.equal(pure([1, 2, 3, 4].map((n) => run(n, 1000)), 3), pure([1, 2, 3, 4].map((n) => run(n, 1000)), 14));
   assert.equal(pure([1, 2, 3].map((n) => run(n, 1000)).concat(run(5, 100)), 3), null);
 });

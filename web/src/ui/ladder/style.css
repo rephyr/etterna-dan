@@ -88,6 +88,8 @@ body { margin: 0; }
 .ladder-ui .skill { display: grid; align-content: start; text-align: left; padding: 22px clamp(12px, 1.6vw, 32px) 24px; border: 0; background: none; transition: background-color .15s; }
 @media (hover: hover) { .ladder-ui .skill:hover { background: var(--raise); } }
 .ladder-ui .skill + .skill { border-left: 1px solid var(--line); }
+.ladder-ui .skill:nth-child(n + 5) { border-top: 1px solid var(--line); }
+.ladder-ui .skill:nth-child(4n + 1) { border-left: 0; }
 .ladder-ui .skill[aria-pressed=true] { background: var(--raise); box-shadow: inset 0 2px oklch(var(--l) var(--c) var(--h)); }
 .ladder-ui .skill:focus-visible { outline-offset: -3px; }
 .ladder-ui .skill .who { font-weight: 600; }
@@ -149,8 +151,6 @@ body { margin: 0; }
 .ladder-ui .AAA { color: #f0c02c; }
 .ladder-ui .AAAA { color: #6fcfff; }
 .ladder-ui .AAAAA { color: #fff; }
-.ladder-ui p.grades { display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 1.07em; }
-.ladder-ui p.grades strong { font: 400 1.7em/1.1 Coiny, sans-serif; }
 
 /* start and reading */
 .ladder-ui .copy { display: grid; gap: 16px; justify-items: start; max-width: 760px; padding: 20px 0 32px; }
@@ -320,16 +320,14 @@ body { margin: 0; }
 .ladder-ui .board .said.bad { color: #ffb3b8; }
 .ladder-ui .board .row { align-items: center; padding: 14px 0; grid-template-columns: 36px minmax(230px, 2fr) minmax(216px, 1.6fr) repeat(4, minmax(100px, 1fr)); }
 .ladder-ui .board .row.head { padding: 6px 0; }
-.ladder-ui .board .clean .row { grid-template-columns: 36px minmax(212px, 2.6fr) minmax(158px, 2fr) repeat(5, minmax(76px, 1fr)) 80px 88px; column-gap: 14px; }
+.ladder-ui .board .row:not(.head) .worth b { font-size: 24px; }
+.ladder-ui .board .clean .row { grid-template-columns: 30px minmax(196px, 2.4fr) minmax(150px, 1.7fr) repeat(8, minmax(74px, 1fr)); column-gap: 12px; }
 .ladder-ui .board .clean .who button { font-size: 20px; }
 .ladder-ui .board .clean .row:not(.head) .worth { flex-wrap: wrap; gap: 0 9px; }
-.ladder-ui .board .row:not(.head) .worth b { font-size: 24px; }
+.ladder-ui .board .clean .skill-dan { display: grid; justify-items: start; gap: 0; }
 .ladder-ui .who:not(.head *) { display: flex; align-items: center; gap: 18px; }
 .ladder-ui .who .called { min-width: 0; }
 .ladder-ui .named { display: flex; align-items: center; gap: 12px; }
-.ladder-ui .board .clean .skill-dan { display: grid; justify-items: start; gap: 0; }
-.ladder-ui .board :is(.ur, .grades) { display: grid; align-content: start; justify-items: start; }
-.ladder-ui .board .ur span { color: var(--soft); font-size: 14px; }
 .ladder-ui .board .about { max-width: 80ch; margin: 0 0 12px; color: var(--soft); }
 .ladder-ui .board .c { min-width: 0; }
 .ladder-ui .place { color: var(--soft); }
@@ -353,8 +351,6 @@ body { margin: 0; }
   .ladder-ui .board .row .skill-dan { display: none; }
   .ladder-ui .board .clean .row .skill-dan.by { display: flex; gap: 8px; grid-column: 2 / -1; }
   .ladder-ui .board .row .skill-dan.by::before { content: attr(data-name); color: var(--soft); font-size: 14px; }
-  .ladder-ui .board .row :is(.ur, .grades) { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 14px; }
-  .ladder-ui .board .row .ur::before { content: "UR"; color: var(--soft); }
 }
 @media (max-width: 640px) {
   .ladder-ui .board .tools select, .ladder-ui .join { flex: 1 1 100%; }

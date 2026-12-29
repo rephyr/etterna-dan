@@ -1,31 +1,26 @@
-// The accuracy leaderboard: a dan for how hard and how clean a player's runs are, the spread of their hits, and grades.
+// Accuracy: how hard a player's AAAs are and how tight, in Etterna's own skillsets, and pure accuracy.
 import type { Score } from "../etterna/xml.ts";
 import { countOver } from "./labels.ts";
-import { rate, RICE_SKILLS, type Chart, type Play, type Result, type Skill } from "./player.ts";
+import { rate, type Chart, type Play, type Result, type Skill } from "./player.ts";
 
-/** Etterna's own grades, as shares of the most points a chart gives */
+/** Etterna's own grades, as shares of the most points a chart gives. Runs from AAA up count. */
 export const AAA = 0.997, AAAA = 0.99955, AAAAA = 0.999935;
-/** Runs from here up count as clean */
-export const CLEAN = 0.99;
+/** Etterna's skillsets, in the order `Score.sets` has them */
+export const SETS = ["stream", "jumpstream", "handstream", "stam", "jackspeed", "chordjack", "technical"];
+/** What an accuracy dan is the average of */
+export const ACC_SKILLS = [...SETS, "pure"];
 const BEST = 20, LEAST = 4;
-/** A run on fewer notes can be tight by luck, so it isn't in the tightest ones */
+/** A run on fewer notes can be tight by luck, so it isn't in pure accuracy */
 const NOTES = 200;
 
+/** A player's accuracy on the leaderboard */
 export interface Clean {
-  /** Difficulty and accuracy together: mean worth of the 20 best clean runs, one a chart; null with fewer than 4 */
+  /** The average of the skills that are there */
   dan: number | null;
-  /** The same for jack, tech, speed and stamina charts alone, and last the pure accuracy of the 20 most accurate charts */
+  /** In the order of ACC_SKILLS: mean worth of the 20 best runs in each, one a chart; null with fewer than 4 */
   skills: (number | null)[];
-  /** How many of those 20 are worth a higher dan than their mean */
+  /** How many skills are a higher dan than the average */
   over?: number;
-  /** The run worth the most */
-  top: { song: string; rate: number; wife: number; dan: number } | null;
-  /** Charts with each grade or better, at any rate; the ones this site doesn't know are in it too */
-  aaa: number; aaaa: number; aaaaa: number;
-  /** EtternaOnline's numbers for the most accurate runs, one a chart; the server measures these from their replays */
-  tight?: number[];
-  /** Mean spread of the hits in those runs in ms (unstable rate is ten times this), and how many are measured */
-  spread?: { ms: number | null; have: number; need: number };
 }
 
 // Etterna's points for a hit (wife3, judge 4), as a share of the most
@@ -49,92 +44,52 @@ export function spreadOf(wife: number): number {
 }
 
 /**
- * Dans a spread is worth on top of the chart's own: how much easier a chart has to be before the same player hits it that tight.
- * Measured on 9,500 runs of 15 players from 12 to 17 dan. Players stop getting tighter at about 7 ms however easy the chart is, so it stops there.
+ * How tight, over a AAA (12.75 ms): it goes by 1 / spread, so 4 ms is far over 6 ms and 19 is about 20.
+ * Under 3 ms Etterna gives full points for nearly every hit, so accuracy can't tell runs apart.
  */
-const WORTH: [number, number][] = [[6.5, 9.9], [7.5, 7.75], [9, 5.9], [11, 4.45], [12.75, 3.25], [14.5, 2.3], [16.7, 1.65], [19.5, 0.85], [23, 0]];
-export function worthOf(dan: number, wife: number, notes: number): number {
-  const spread = spreadOf(wife) * (1 + 1 / Math.sqrt(2 * Math.max(1, notes))); // less sure on a short chart
-  if (spread <= WORTH[0][0]) return dan + WORTH[0][1];
-  for (let i = 1; i < WORTH.length; i++) {
-    const [s1, w1] = WORTH[i], [s0, w0] = WORTH[i - 1];
-    if (spread <= s1) return dan + w0 + ((w1 - w0) * Math.log(spread / s0)) / Math.log(s1 / s0);
-  }
-  return dan;
-}
-
+const tightness = (wife: number, notes: number) => 1 / Math.max(3, spreadOf(wife) * (1 + 1 / Math.sqrt(2 * Math.max(1, notes)))) - 1 / 12.75; // less sure on a short chart
 /**
- * The dan of an accuracy alone, however hard the chart: AAA is 4, AAAA 12, and Kappa ends where AAAAA (20.5) begins the Justice tier.
- * The grades are the same factor apart in what is missing from 100%, so it goes evenly between them.
+ * A run's worth: the chart's dan, and what the accuracy adds. 85 fits how much easier a chart has to be before the
+ * same player hits it that tight, on 9,500 runs of 15 players down to 6.5 ms; tighter than that it carries on.
  */
-export const pureOf = (wife: number) => Math.min(21.5, Math.max(1, 4 + (16.500001 * Math.log((1 - AAA) / Math.max(1e-9, 1 - wife))) / Math.log((1 - AAA) / (1 - AAAAA))));
+export const worthOf = (dan: number, wife: number, notes: number) => dan + 3.25 + 85 * tightness(wife, notes);
+/** The dan of an accuracy alone, however hard the chart: AAA is 4, AAAA 9, and Kappa ends at AAAAA, where Justice begins */
+export const pureOf = (wife: number, notes = Infinity) => Math.max(1, 4 + 96.95 * tightness(wife, notes));
 
-const charts = (scores: Score[]) => new Set(scores.map((s) => s.chart)).size;
 const notesIn = (s: Score) => s.judges.reduce((a, b) => a + b, 0);
-
-/** The 20 best of these on different charts, best first */
-function best(runs: { score: Score; dan: number }[]) {
-  const per = new Map<string, { score: Score; dan: number }>();
-  for (const r of runs) if (r.dan > (per.get(r.score.chart)?.dan ?? -Infinity)) per.set(r.score.chart, r);
-  return [...per.values()].sort((a, b) => b.dan - a.dan).slice(0, BEST);
-}
 const round = (v: number) => Math.round(v * 100) / 100;
-const mean = (list: { dan: number }[]) => (list.length < LEAST ? null : round(list.reduce((sum, r) => sum + r.dan, 0) / list.length));
+const mean = (list: number[]) => round(list.reduce((a, b) => a + b, 0) / list.length);
 
-/** With the spread of the most accurate runs instead of their numbers, as far as they are measured */
-export function measured({ tight, ...rest }: Clean, spreads: Map<number, number>): Clean {
-  if (!tight) return rest;
-  const ms = tight.flatMap((id) => spreads.get(id) ?? []);
-  return { ...rest, spread: { ms: ms.length < LEAST ? null : round(ms.reduce((a, b) => a + b, 0) / ms.length), have: ms.length, need: tight.length } };
-}
-
-/** Dans are of rice charts only */
-export function clean(scores: Score[], chart: (key: string) => Chart | undefined): Clean {
-  const runs = [...new Map(scores.map((s) => [s.id, s])).values()].filter((s) => s.passed && s.valid && s.wife >= CLEAN);
-  const rated = rate(runs, chart).plays.flatMap((p) => (p.dan == null || p.chartDan == null || p.side !== "rc" ? [] : [{ score: p.score, skills: p.skills, dan: worthOf(p.chartDan, p.score.wife, notesIn(p.score)) }]));
-  const over = (least: number) => charts(runs.filter((s) => s.wife >= least));
-  const tight = new Map<string, Score>();
-  for (const s of runs) if (s.online && notesIn(s) >= NOTES && s.wife > (tight.get(s.chart)?.wife ?? 0)) tight.set(s.chart, s);
-  const all = best(rated), top = all[0];
-  return {
-    dan: mean(all),
-    skills: [...RICE_SKILLS.map((id) => mean(best(rated.filter((r) => r.skills.includes(id))))), mean(best(rated.filter((r) => notesIn(r.score) >= NOTES).map((r) => ({ ...r, dan: pureOf(r.score.wife) }))))],
-    over: countOver(all.map((r) => r.dan), mean(all)),
-    top: top ? { song: top.score.song, rate: top.score.rate, wife: top.score.wife, dan: round(top.dan) } : null,
-    aaa: over(AAA), aaaa: over(AAAA), aaaaa: over(AAAAA),
-    tight: [...tight.values()].sort((a, b) => b.wife - a.wife).slice(0, BEST).map((s) => s.online!),
-  };
-}
-
-/** The accuracy dan with every run it is made from, in the shape of a dan, for the player's own page. The numbers are the same as `clean`'s. */
+/** The accuracy dan with every run it is made from, in the shape of a dan, for the player's own page */
 export function cleanResult(scores: Score[], chart: (key: string) => Chart | undefined): Result {
-  const runs = [...new Map(scores.map((s) => [s.id, s])).values()].filter((s) => s.wife >= CLEAN);
+  const runs = [...new Map(scores.map((s) => [s.id, s])).values()].filter((s) => s.wife >= AAA && s.sets);
   const { plays, ln, unknown } = rate(runs, chart);
-  const per = new Map<string, Play>();
   const mine = plays.filter((p) => p.side !== "ln");
   for (const p of mine) {
     if (p.dan == null || p.chartDan == null) continue;
-    p.dan = worthOf(p.chartDan, p.score.wife, notesIn(p.score));
-    const other = per.get(p.score.chart);
-    if (other && other.dan! >= p.dan) { p.status = "repeat"; continue; }
-    if (other) other.status = "repeat";
+    const { sets, wife } = p.score, notes = notesIn(p.score), most = Math.max(...sets!, 0.01);
     p.status = "outside";
-    per.set(p.score.chart, p);
+    p.dan = worthOf(p.chartDan, wife, notes);
+    // a run counts in every skillset, by how much of it the chart has
+    p.per = Object.fromEntries(SETS.map((id, i) => [id, (p.dan! * sets![i]) / most]));
+    if (notes >= NOTES) p.per.pure = pureOf(wife, notes);
+    p.skills = [SETS[sets!.indexOf(Math.max(...sets!))]];
   }
-  const list = [...per.values()].sort((a, b) => b.dan! - a.dan!);
-  const of = (all: Play[]) => { const top = all.slice(0, BEST); return { top, dan: mean(top as { dan: number }[]) }; };
-  const skills = RICE_SKILLS.map((id): Skill => {
-    const { top, dan } = of(list.filter((p) => p.skills.includes(id)));
-    return { id, dan, have: top.length, need: BEST, floor: top.length < BEST ? null : top[top.length - 1].dan };
+  const rated = mine.filter((p) => p.per);
+  const skills = ACC_SKILLS.map((id): Skill => {
+    const best = new Map<string, Play>();
+    for (const p of rated) if (p.per![id] > (best.get(p.score.chart)?.per![id] ?? 0)) best.set(p.score.chart, p);
+    const top = [...best.values()].sort((a, b) => b.per![id] - a.per![id]).slice(0, BEST);
+    if (top.length >= LEAST) for (const p of top) { p.status = "counts"; (p.fills ??= []).push(id); }
+    return { id, dan: top.length < LEAST ? null : mean(top.map((p) => p.per![id])), have: top.length, need: BEST, floor: top.length < BEST ? null : top[BEST - 1].per![id] };
   });
-  // the most accurate run on a chart isn't always the one worth the most
-  const tight = new Map<string, Play>();
-  for (const p of mine) if (p.dan != null && notesIn(p.score) >= NOTES && p.score.wife > (tight.get(p.score.chart)?.score.wife ?? 0)) tight.set(p.score.chart, p);
-  for (const p of tight.values()) p.pure = pureOf(p.score.wife);
-  const pure = [...tight.values()].map((p) => p.pure!).sort((a, b) => b - a).slice(0, BEST);
-  skills.push({ id: "pure", dan: mean(pure.map((dan) => ({ dan }))), have: pure.length, need: BEST, floor: pure.length < BEST ? null : pure[BEST - 1] });
-  const all = of(list);
-  for (const p of all.top) p.status = "counts";
-  const over = (least: number) => charts(runs.filter((s) => s.passed && s.valid && s.wife >= least));
-  return { plays: mine, rice: { side: "rc", dan: all.dan, skills }, ln: { ...ln, dan: null }, unknown, grades: { aaa: over(AAA), aaaa: over(AAAA), aaaaa: over(AAAAA) } };
+  const there = skills.flatMap((s) => s.dan ?? []);
+  return { plays: mine, rice: { side: "rc", dan: there.length ? mean(there) : null, skills }, ln: { ...ln, dan: null }, unknown, accuracy: true };
+}
+
+/** The same, as the leaderboard keeps it */
+export function clean(scores: Score[], chart: (key: string) => Chart | undefined): Clean {
+  const { dan, skills } = cleanResult(scores, chart).rice;
+  const dans = skills.map((s) => s.dan);
+  return { dan, skills: dans, over: countOver(dans.flatMap((d) => d ?? []), dan) };
 }

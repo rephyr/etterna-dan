@@ -126,6 +126,7 @@ export type Mount = (root: HTMLElement, actions: Actions) => (state: State) => v
 
 export const SKILL_NAMES: Record<string, string> = {
   jack: "Jack", tech: "Tech", speed: "Speed", stamina: "Stamina", pure: "Pure acc",
+  stream: "Stream", jumpstream: "Jumpstream", handstream: "Handstream", stam: "Stamina", jackspeed: "JackSpeed", chordjack: "Chordjack", technical: "Technical",
   lnhybrid: "Hybrid", lntechnical: "Technical", lnwalls: "Walls", lnspeed: "Speed",
 };
 

@@ -1,7 +1,8 @@
 // The leaderboard: everyone who added themselves, all together or one country at a time.
-import type { Actions, Entry, Shown } from "../contract.ts";
+import { SKILL_NAMES, type Actions, type Entry, type Shown } from "../contract.ts";
+import { ACC_SKILLS } from "../../calc/clean.ts";
 import { count, h, setText } from "./dom.ts";
-import { ACCURACY, PURE } from "../../calc/labels.ts";
+import { PURE } from "../../calc/labels.ts";
 import { countryName } from "./country.ts";
 import { avatar, colour, flag } from "./person.ts";
 import { danIcon } from "./icon.ts";
@@ -30,9 +31,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   /** What the accuracy leaderboard can be ranked by, more is better; null when the player has none */
   const BY: [string, (c: NonNullable<Entry["acc"]>) => number | null][] = [
     ["Accuracy dan", (c) => c.dan],
-    ...["Jack", "Tech", "Speed", "Stamina", "Pure acc"].map((name, i): [string, (c: NonNullable<Entry["acc"]>) => number | null] => [name, (c) => c.skills[i]]),
-    ["UR", (c) => (c.spread?.ms == null ? null : -c.spread.ms)],
-    ["AAAs", (c) => (c.aaa ? c.aaaaa * 1e8 + c.aaaa * 1e4 + c.aaa : null)],
+    ...ACC_SKILLS.map((id) => SKILL_NAMES[id]).map((name, i): [string, (c: NonNullable<Entry["acc"]>) => number | null] => [name, (c) => c.skills[i]]),
   ];
   const worth = (p: Entry) => (acc ? (p.acc && BY[by][1](p.acc)) ?? -1e9 : standing(p, show)?.dan ?? 0);
   let repaint = () => {};
@@ -42,7 +41,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   const filter = h("div", { class: "views", role: "group", "aria-label": "Rank by", hidden: !api.osu }, ...shows);
   const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => measure(!!i) }, text));
   const kind = h("div", { class: "views", role: "group", "aria-label": "Leaderboard of" }, ...kinds);
-  const about = h("p", { class: "about", hidden: true }, "Your 20 best Etterna runs of 99% or more. Harder charts and tighter hits are both worth more. Pure acc and UR are from your 20 most accurate charts, however hard they are.");
+  const about = h("p", { class: "about", hidden: true }, "AAAs and better in Etterna. Harder charts and tighter hits are worth more. The dan is the average of the skills.");
   const order = h("select", { "aria-label": "Rank by", hidden: true }, ...BY.map(([name], i) => h("option", { value: String(i) }, `By ${i ? name : "accuracy dan"}`)));
   order.addEventListener("change", () => { by = Number(order.value); rank(show); });
   function measure(to: boolean) {
@@ -192,8 +191,8 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     const dan = (v: number | null, label: string, big = false) => {
       const cell = h("div", { class: big ? "c worth" : "c skill-dan", role: "cell", "data-name": label });
       if (v == null) { cell.append("-"); return cell; }
-      const top = label === "Pure acc" && isJustice(v);
-      const b = h("b", { class: top ? "justice" : "" }, (big || top) && danIcon(v, "rc", true, top ? PURE : undefined), h("span", {}, fullName(v, "rc", top ? PURE : acc ? ACCURACY : undefined)));
+      const names = acc ? PURE : undefined;
+      const b = h("b", { class: acc && isJustice(v) ? "justice" : "" }, big && danIcon(v, "rc", true, names), h("span", {}, fullName(v, "rc", names)));
       tint(b, v, "rc");
       cell.append(b, h("span", {}, v.toFixed(2) + (big && p.unknown > p.scores * ROUGH ? " rough" : "")));
       if (big && p.unknown > p.scores * ROUGH) cell.title = `${count(p.unknown)} of ${count(p.scores)} scores are on charts this site doesn't know`;
@@ -213,11 +212,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   }
 
   function cleanCells(c: NonNullable<Entry["acc"]>, dan: (v: number | null, label: string, big?: boolean) => HTMLElement) {
-    const { ms, have, need } = c.spread ?? { ms: null, have: 0, need: 0 };
-    const ur = h("div", { class: "c ur", role: "cell", "data-name": "UR" }, ...(ms == null ? [need > have ? "being measured" : "-"] : [h("strong", {}, (ms * 10).toFixed(1)), h("span", {}, `${ms.toFixed(2)} ms`)]));
-    if (ms != null && have < need) ur.title = `${have} of ${need} replays measured`;
-    return [dan(c.dan, "", true), ...BY.slice(1, 6).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; }), ur,
-      h("div", { class: "c grades", role: "cell" }, ...([["AAAAA", c.aaaaa], ["AAAA", c.aaaa], ["AAA", c.aaa]] as const).filter(([, n]) => n).map(([g, n]) => h("span", { class: g }, h("strong", {}, count(n)), ` ${g}`)))];
+    return [dan(c.dan, "", true), ...BY.slice(1).map(([label], i) => { const cell = dan(c.skills[i], label); cell.classList.toggle("by", by === i + 1); return cell; })];
   }
 
   /** The games the player is here with */
@@ -229,7 +224,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   let account: string | undefined;
   function draw() {
     if (!all) return;
-    const listed = all.filter((p) => (acc ? p.acc?.dan != null : standing(p, show)));
+    const listed = all.filter((p) => (acc ? p.acc?.dan != null && p.acc.skills.length === ACC_SKILLS.length : standing(p, show)));
     // redrawn only when the connection changed, so typing in it isn't lost
     const me = api.connect?.account();
     const own = me && all.find((p) => (me.osu && p.osu?.name === me.osu) || (me.etterna && !p.only && p.name === me.etterna));
@@ -245,7 +240,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
     const list = country === ALL ? listed : listed.filter((p) => (p.country ?? NONE) === country);
     body.classList.toggle("clean", acc);
     body.replaceChildren(...(list.length
-      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", acc ? "Accuracy dan" : "Dan", "Jack", "Tech", "Speed", "Stamina", ...(acc ? ["Pure acc", "UR", "AAAs"] : [])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
+      ? [h("div", { class: "row head", role: "row" }, ...["", "Player", ...(acc ? BY.map(([name]) => name) : ["Dan", "Jack", "Tech", "Speed", "Stamina"])].map((n) => h("div", { class: "c", role: "columnheader" }, n))), ...list.slice(0, shown).map((p, i) => rowOf(p, i + 1))]
       : [h("p", { class: "none" }, listed.length ? "Nobody from here yet." : "Nobody is on it yet.")]));
     more.hidden = list.length <= shown;
   }

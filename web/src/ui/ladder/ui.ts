@@ -8,7 +8,7 @@ import { createDays } from "./days.ts";
 import { count, day, h, plays, setText } from "./dom.ts";
 import { createLadder } from "./ladder.ts";
 import { countryName } from "./country.ts";
-import { avatar, colour, flag, GRADES } from "./person.ts";
+import { avatar, colour, flag } from "./person.ts";
 import { createList } from "./list.ts";
 import { fullName } from "./scale.ts";
 
@@ -152,9 +152,8 @@ export const mount: Mount = (root, actions) => {
     return null;
   }
   const person = h("div", { class: "person", hidden: true });
-  const grades = h("p", { class: "grades", hidden: true });
   const choices = h("div", { class: "choices" }, kindBox, filter);
-  const rice = createLadder("rc", choose, [choices], [noDan, grades, hint, games]);
+  const rice = createLadder("rc", choose, [choices], [noDan, hint, games]);
   const hero = h("div", { class: "hero" }, danTitle, start, reading, chooser, person, rice.el);
   /** Picture, name in the player's colour, and flag; drawn again only when one of them changes */
   function introduce(v: View, r: Result) {
@@ -186,7 +185,7 @@ export const mount: Mount = (root, actions) => {
         ...(actions.games.includes("quaver") ? [point("Quaver", "Your Quaver name gets the 4K plays in your best 200. Quaver's timing windows are osu!'s at OD 7, so its charts are rated at OD 7 and the accuracy is exact. Long note releases are easier in Quaver, so LN dans are rougher. The charts are rated on this site's server, once for everyone, which can take a few minutes for charts nobody had before.")] : []),
         point("Several games", "Each skill takes your 20 best charts from any of your games. The same chart played in two games counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through. You can look at the games together or one at a time.")] : []),
       ...(board ? [point("Leaderboard", "Players add themselves by logging in with osu!, or with a code in their EtternaOnline bio, and each has one row. The scores and country come from there, so a dan can't be made up. A row updates when its player's dan is looked up, at most once an hour. Players who connected both games are ranked by both together. Rough means more than a fifth of the scores are on charts this site doesn't know."),
-        point("Accuracy leaderboard", "Etterna scores only. Your accuracy dan is the average of your 20 best runs of 99% or more, on different charts. A run is worth the chart's dan plus what its accuracy adds: 1.7 for 99%, 3.3 for a AAA, about 7.5 for a AAAA, and 9.9 at most. The steps were measured from 9,500 runs of 15 players, by how much easier a chart has to be before the same player hits it that tight. Pure acc looks at the accuracy alone, on your 20 most accurate charts with 200 notes or more: AAA is 4 and AAAA is 12. Over Kappa is Justice, for an average of AAAAA. It is named after the player who has it. UR is ten times the standard deviation of your hits in ms, measured from the replays of your 20 most accurate charts with 200 notes or more.")] : []),
+        point("Accuracy leaderboard", "Your AAAs and better from EtternaOnline, in Etterna's own skillsets and pure accuracy. A run is worth the chart's dan plus what its accuracy adds, and every bit of accuracy adds more the tighter it gets: about 3 for a AAA (hits spread 12.8 ms), 4.5 for 99.85%, 7.5 for a AAAA (7.7 ms) and 17.5 for a AAAAA (4 ms). It counts in every skillset by how much of it the chart has. Pure acc is the accuracy alone, on charts with 200 notes or more: AAA is 4, AAAA 9, and AAAAA is over Kappa, in a tier called Justice, after the player who has it. Each skill is the average of your 20 best runs, one a chart, and the accuracy dan is the average of the skills.")] : []),
       point("Colours", "A name has the colour of its dan. With plays worth the next dan or higher, the end of the name turns to the next colour, further the more of them there are."),
       point("Names", "The ladder goes 1 to 10, then Alpha (11) to Kappa (20). Inside each dan, -- is the low end and ++ the high end."),
       point("Long notes", "They have their own ladder, LN 1 to 17. Etterna doesn't record when you release a long note, so LN dans are rougher.")));
@@ -242,7 +241,7 @@ export const mount: Mount = (root, actions) => {
     view = v;
     const etterna = v.shared ? undefined : v.names?.etterna;
     const cleaned = acc && etterna ? accuracyOf(etterna) : null;
-    if (skill === "pure" && !cleaned) skill = "";
+    if (skill && ![...(cleaned ?? v.result).rice.skills, ...v.result.ln.skills].some((k) => k.id === skill)) skill = "";
     const { rice: r, ln: l, plays: all, unknown } = cleaned ?? v.result;
     kindBox.hidden = !etterna;
     kinds.forEach((b, i) => b.setAttribute("aria-pressed", String(!!i === acc)));
@@ -276,16 +275,7 @@ export const mount: Mount = (root, actions) => {
     hint.hidden = !low;
     if (low) {
       const name = SKILL_NAMES[low.id], over = low.floor ?? low.dan!;
-      setText(hint, `${name} holds it down. A play worth over ${over.toFixed(2)} (${fullName(over, "rc")}) on a new ${name.toLowerCase()} chart raises it.`);
-    }
-
-    const g = cleaned?.grades, won = g ? GRADES.map(([name]) => [name, g[name.toLowerCase() as keyof typeof g]] as const).filter(([, n]) => n) : [];
-    grades.hidden = !won.length;
-    grades.replaceChildren(...won.map(([name, n]) => h("span", { class: name }, h("strong", {}, count(n)), ` ${name}`)));
-    if (cleaned) {
-      const least = all.filter((p) => p.status === "counts").sort((a, b) => a.dan! - b.dan!);
-      hint.hidden = false;
-      setText(hint, least.length >= 20 ? `A run worth over ${least[0].dan!.toFixed(2)} (${fullName(least[0].dan!, "rc")}) on a new chart raises it.` : "It takes your 20 best runs of 99% or more.");
+      setText(hint, `${name} holds it down. A ${cleaned ? "run" : "play"} worth over ${over.toFixed(2)} (${fullName(over, "rc")}) on a new ${cleaned ? "chart" : `${name.toLowerCase()} chart`} raises it.`);
     }
 
     lnSection.hidden = l.dan == null;
@@ -353,7 +343,7 @@ export const mount: Mount = (root, actions) => {
     } else {
       view = null;
       board?.me(undefined);
-      person.hidden = grades.hidden = noDan.hidden = hint.hidden = kindBox.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
+      person.hidden = noDan.hidden = hint.hidden = kindBox.hidden = filter.hidden = games.hidden = strip.hidden = lnSection.hidden = profile.hidden = days.el.hidden = true;
       if (state.kind === "choose") people.replaceChildren(...state.profiles.map((p, i) => h("li", {}, h("button", { type: "button", onclick: () => actions.pickProfile(i) },
         h("strong", {}, p.name), h("span", {}, `${count(p.scores)} ${p.scores === 1 ? "score" : "scores"}${day(p.last) ? `, last played ${day(p.last)}` : ""}`)))));
       if (state.kind === "reading") setText(readingTitle, state.online ? `Getting ${state.online}'s scores from ${state.from}` : "Reading your scores");

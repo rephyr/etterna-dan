@@ -10,6 +10,8 @@ export interface Score {
   /** Wife3 accuracy at J4, 0 to 1; NaN for a play from osu! */
   wife: number;
   judges: Judges;
+  /** What Etterna rates the score in each of its skillsets, in the order of SETS; only from EtternaOnline */
+  sets?: number[];
   passed: boolean;
   /** Etterna itself counts the score */
   valid: boolean;

@@ -29,8 +29,8 @@ export interface Play {
   chartDan: number | null;
   /** The dan this play is worth */
   dan: number | null;
-  /** On an accuracy page: the dan of its accuracy alone, for the most accurate run on each chart */
-  pure?: number;
+  /** On an accuracy page: its worth in each skill, and the skills it counts in */
+  per?: Record<string, number>; fills?: string[];
   /** osu! accuracy at OD 8, 0 to 1 */
   osu: number;
   /** Accuracy a full clear needs, in the same measure */
@@ -41,9 +41,9 @@ export interface Play {
 export interface Skill { id: string; dan: number | null; have: number; need: number; /** The least of the counted plays: a play worth more raises the skill */ floor: number | null }
 export interface Ladder { side: Side; dan: number | null; skills: Skill[] }
 /** Plays that count and are worth a higher dan than the player's own, one a chart */
-export const playsOver = (r: Result) => countOver(r.plays.filter((p) => p.status === "counts" && p.side === "rc" && p.dan != null).map((p) => p.dan!), r.rice.dan);
+export const playsOver = (r: Result) => countOver(r.accuracy ? r.rice.skills.flatMap((s) => s.dan ?? []) : r.plays.filter((p) => p.status === "counts" && p.side === "rc" && p.dan != null).map((p) => p.dan!), r.rice.dan);
 
-export interface Result { plays: Play[]; rice: Ladder; ln: Ladder; unknown: Score[]; /** Set when the dans are for accuracy: charts with each grade or better */ grades?: { aaa: number; aaaa: number; aaaaa: number } }
+export interface Result { plays: Play[]; rice: Ladder; ln: Ladder; unknown: Score[]; /** Set when the dans are for accuracy */ accuracy?: boolean }
 
 const WINDOW = 20, QUORUM = 4;
 

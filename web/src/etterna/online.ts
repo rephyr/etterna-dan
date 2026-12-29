@@ -9,6 +9,7 @@ interface Row {
   id?: number; key: string; rate: number; datetime: string; wife: number; valid: boolean; grade: string;
   marvelous: number; perfect: number; great: number; good: number; bad: number; miss: number;
   song?: { name?: string; packs?: { name: string }[] };
+  stream?: number; jumpstream?: number; handstream?: number; stamina?: number; jacks?: number; chordjacks?: number; technical?: number;
   chart?: { key?: string; difficulty?: string; keys?: number };
 }
 
@@ -17,7 +18,7 @@ export function toScore(r: Row): Score | null {
   return {
     id: r.key, chart: r.chart.key, song: r.song?.name || "Unnamed chart", pack: r.song?.packs?.[0]?.name ?? "", steps: r.chart.difficulty ?? "",
     rate: Math.round(r.rate * 100), when: r.datetime, wife: r.wife / 100,
-    judges: [r.marvelous, r.perfect, r.great, r.good, r.bad, r.miss], passed: r.grade !== "F", valid: r.valid, ...(r.id ? { online: r.id } : {}),
+    judges: [r.marvelous, r.perfect, r.great, r.good, r.bad, r.miss], passed: r.grade !== "F", valid: r.valid, sets: [r.stream, r.jumpstream, r.handstream, r.stamina, r.jacks, r.chordjacks, r.technical].map((v) => Math.round((v ?? 0) * 100) / 100), ...(r.id ? { online: r.id } : {}),
   };
 }
 
