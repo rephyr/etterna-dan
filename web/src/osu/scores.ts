@@ -1,5 +1,6 @@
 // osu!mania plays in the shape the rest of the site uses.
-import type { Judges } from "../calc/accuracy.ts";
+import { osuAccuracy, type Judges } from "../calc/accuracy.ts";
+import { RICE_SKILLS, type Play } from "../calc/player.ts";
 import type { RateRow } from "../calc/table.ts";
 import type { Profile, Score } from "../etterna/xml.ts";
 
@@ -32,6 +33,29 @@ export function compact(scores: ApiScore[]): OsuPlay[] {
     return [s.beatmap.id, s.beatmapset.title, s.beatmap.version, s.beatmapset.artist, Math.round(rate * 100), s.ended_at,
       [j.perfect ?? 0, j.great ?? 0, j.good ?? 0, j.ok ?? 0, j.meh ?? 0, j.miss ?? 0], s.mods.every((m) => FINE.has(m.acronym)) ? 0 : 1];
   });
+}
+
+/** The top 200 with the plays osu! confirmed one by one: the best of each chart and rate, and never a changed one over one that counts */
+export function withChecked(top: OsuPlay[], checked: OsuPlay[]): OsuPlay[] {
+  const best = new Map<string, OsuPlay>();
+  const worth = (p: OsuPlay) => osuAccuracy(p[6]).stable - p[7];
+  for (const p of [...top, ...checked]) {
+    const key = `${p[0]}-${p[4]}`, other = best.get(key);
+    if (!other || worth(p) > worth(other)) best.set(key, p);
+  }
+  return [...best.values()];
+}
+
+/** Maps worth asking osu! about for the leaderboard: the best plays of each skill on ranked and loved charts, best first */
+export function mapsToCheck(plays: Play[], each = 36): number[] {
+  const fit = plays.filter((p) => p.dan != null && p.side === "rc" && p.score.ranked && /^osu\d+$/.test(p.score.chart)).sort((a, b) => b.dan! - a.dan!);
+  const per = RICE_SKILLS.map((id) => [...new Set(fit.filter((p) => p.skills.includes(id)).map((p) => Number(p.score.chart.slice(3))))].slice(0, each));
+  return [...new Set(Array.from({ length: each }, (_, i) => per.flatMap((l) => l[i] ?? [])).flat())];
+}
+
+/** osu!'s answers about one player on one map, with the map's own details put back in; nothing for a chart that isn't 4K mania */
+export function checkedPlays(map: Omit<ApiScore["beatmap"], "convert"> & { convert?: boolean; beatmapset: ApiScore["beatmapset"] } | undefined, scores: Omit<ApiScore, "beatmap" | "beatmapset">[]): OsuPlay[] {
+  return map ? withChecked([], compact(scores.map((s) => ({ ...s, beatmap: map, beatmapset: map.beatmapset })))) : [];
 }
 
 export const osuAvatar = (id: number) => `https://a.ppy.sh/${id}`;
