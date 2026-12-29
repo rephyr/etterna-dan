@@ -34,7 +34,7 @@ export async function preview(mount: Mount) {
       osu: true,
       list: async () => [row("Player", 13.06, { osu: { name: "Player2", dan: 10.57, skills: [10, 11, 10, 11] }, both: { dan: 13.07, skills: [13, 13, 13.3, 12.9] } }), row("Second player", 12.7), row("Third", 11.06, { only: "osu", osu: { name: "Third", dan: 11.06, skills: [11, 11, 11, 11] } })],
       renew: async (name) => row(name, 12),
-      connect: { plays: async (maps) => ({ maps: maps.length, minutes: 6 }), account: () => ({ osu: null, etterna: null }), login: say("login"), logout: say("logout"), code: async (name) => ({ name, code: "dan-0123456789" }), check: async () => {}, join: async () => row("Player", 13), undo: async () => {}, leave: async () => {} },
+      connect: { plays: async (maps, own) => ({ maps: maps.length, own: own.length, minutes: 6 }), account: () => ({ osu: null, etterna: null }), login: say("login"), logout: say("logout"), code: async (name) => ({ name, code: "dan-0123456789" }), check: async () => {}, join: async () => row("Player", 13), undo: async () => {}, leave: async () => {} },
     },
     openFile: () => { update(states.reading); setTimeout(() => update(states.result), 900); },
     openDrop: () => { update(states.reading); setTimeout(() => update(states.result), 900); },

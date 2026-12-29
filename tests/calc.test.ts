@@ -14,7 +14,7 @@ import { osuAccuracy } from "../web/src/calc/accuracy.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
 import { osuDb, scoresDb, type TestChart } from "./osu-db.ts";
-import { checkedPlays, compact, mapsToCheck, toProfile, withChecked, type OsuPlay } from "../web/src/osu/scores.ts";
+import { checkedPlays, compact, mapsToCheck, ownPlay, ownPlays, readOwn, toProfile, withChecked, type OsuPlay } from "../web/src/osu/scores.ts";
 import { explain } from "../web/src/ui/contract.ts";
 import { engine } from "../tools/node-engine.ts";
 
@@ -340,4 +340,22 @@ test("why a play is too low", () => {
   const [low] = rate([score({ judges: [300, 300, 200, 100, 50, 50] })], () => chart(10)).plays;
   assert.equal(low.status, "low");
   assert.match(explain(low), /is too far under the 96\.00% pass line\.$/);
+});
+
+test("osu! plays on unranked maps: which are sent, and what the server takes", () => {
+  const play = (n: number, o: Partial<Score> = {}) => score({ id: `a${n}`, chart: `osu${n}`, osu: true, ranked: false, judges: [980, 20, 0, 0, 0, 0], when: "2026-01-02 03:04:05", ...o });
+  const known = (k: string) => chart(Number(k.slice(3)) % 20, [Number(k.slice(3)) % 2 ? "jack" : "stamina"]);
+  const got = ownPlays(rate([play(5), play(7), play(9, { ranked: true }), play(8, { ranked: undefined }), play(6, { chart: "osu-abc" }), play(11, { judges: [0, 0, 0, 0, 0, 1000] })], known).plays);
+  assert.deepEqual(got.map((p) => p[0]).sort(), [5, 7]);
+  const good = got[0];
+  assert.deepEqual(readOwn(got, 150), got);
+  assert.deepEqual(readOwn([good, good], 150), [good]);
+  assert.deepEqual(readOwn([[0, 100, "", good[3]], [5, 120, "", good[3]], [5, 100, "", [1, 2]], [5, 100, "", [-1, 0, 0, 0, 0, 0]], null, "x"], 150), []);
+  assert.equal(readOwn([[5, 100, "<b>", good[3]]], 150)[0][2], "");
+  assert.deepEqual(readOwn("x", 150), []);
+  const map = { id: good[0], cs: 4, version: "4K", mode: "mania", ranked: -2, beatmapset: { title: "t", artist: "a" } };
+  const taken = ownPlay(good, map)!;
+  assert.deepEqual([taken[0], taken[1], taken[4], taken[8]], [good[0], "t", 100, 1]);
+  assert.equal(toProfile({ id: 1, name: "n", country: null, plays: [taken] }).scores[0].own, true);
+  for (const no of [{ ...map, ranked: 1 }, { ...map, ranked: 4 }, { ...map, cs: 7 }, { ...map, mode: "osu" }, undefined]) assert.equal(ownPlay(good, no), null);
 });

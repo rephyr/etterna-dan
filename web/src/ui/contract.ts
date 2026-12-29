@@ -1,6 +1,7 @@
 // What the app gives a design, and what a design can ask the app to do.
 // A design is one function: mount(root, actions) returns update(state).
 
+import type { OwnPlay } from "../osu/scores.ts";
 import type { Clean } from "../calc/clean.ts";
 import type { Day, Play, Result } from "../calc/player.ts";
 
@@ -32,7 +33,7 @@ export interface View {
   /** Set when the player has several games here: which one `result` is of, and the dan of each choice */
   games?: { show: Shown; dans: Partial<Record<Shown, number | null>> };
   /** Plays from scores.db: used, left out because they aren't 4K, left out because osu!.db lacks the chart, and on charts only the osu! folder can rate */
-  osuFiles?: { used: number; keys: number; gone: number; unrated: number; /** Ranked and loved maps whose plays can go on the leaderboard, once osu! has confirmed them; empty while charts are being rated */ maps: number[]; /** Remembered from before the site kept which charts are ranked: the files have to be opened again for the leaderboard */ old?: boolean };
+  osuFiles?: { used: number; keys: number; gone: number; unrated: number; /** Ranked and loved maps whose plays can go on the leaderboard, once osu! has confirmed them; empty while charts are being rated */ maps: number[]; /** The best plays on unranked maps, for the leaderboard too */ own: OwnPlay[]; /** Remembered from before the site kept which charts are ranked: the files have to be opened again for the leaderboard */ old?: boolean };
   /** Something the visitor just opened didn't work; the result stays as it was */
   error?: string;
 }
@@ -67,7 +68,7 @@ export interface Entry {
   /** When it was worked out, in ms */
   at: number;
   /** The connected osu! account; `waiting` while its charts are being rated */
-  osu?: { name: string; dan: number | null; over?: number; skills?: (number | null)[]; waiting?: boolean };
+  osu?: { name: string; dan: number | null; over?: number; skills?: (number | null)[]; waiting?: boolean; /** Plays behind the osu! dan that osu! can't confirm: unranked maps, from the player's scores.db */ own?: number };
   /** From the plays of both games together; `dan` and `skills` above are Etterna's */
   both?: { dan: number | null; over?: number; skills: (number | null)[] };
 }
@@ -85,8 +86,8 @@ export interface Connect {
   check(name: string): Promise<void>;
   /** Adds or updates the player's row; "both" makes it one row for both games */
   join(games: Shown): Promise<Entry>;
-  /** Has osu! confirm the player's scores on these maps, for the leaderboard; resolves to how many were taken and about how long it takes */
-  plays(maps: number[]): Promise<{ maps: number; minutes: number }>;
+  /** Has osu! confirm the player's scores on these maps, for the leaderboard, and adds the ones on unranked maps as they are; resolves to how many were taken and about how long it takes */
+  plays(maps: number[], own: OwnPlay[]): Promise<{ maps: number; own: number; minutes: number }>;
   /** Takes the two games apart */
   undo(): Promise<void>;
   leave(): Promise<void>;

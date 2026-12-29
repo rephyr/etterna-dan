@@ -236,7 +236,8 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   /** The games the player is here with */
   function games(p: Entry) {
     if (!p.osu) return api.osu ? h("span", { class: "both" }, "Etterna") : null;
-    return h("span", { class: "both" }, `${p.only ? "" : "Etterna and "}osu!${p.osu.waiting ? " (being rated)" : ""}`);
+    const own = p.osu.own ?? 0;
+    return h("span", { class: "both", title: own ? "Plays on unranked osu! charts, from the player's own scores.db. osu! keeps no scores for those." : undefined }, `${p.only ? "" : "Etterna and "}osu!${p.osu.waiting ? " (being rated)" : own ? `, ${own} unconfirmed` : ""}`);
   }
 
   let account: string | undefined;

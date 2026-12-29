@@ -8,7 +8,7 @@ import { ASKED, cleanResult } from "../calc/clean.ts";
 import { readClean, readOnline, readSpread } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import { readOsuFiles } from "../osu/files.ts";
-import { mapsToCheck } from "../osu/scores.ts";
+import { mapsToCheck, ownPlays } from "../osu/scores.ts";
 import { GAMES, type Actions, type Game, type Mount, type Names, type Shown, type State, type View } from "../ui/contract.ts";
 import { board, readOsu, readQuaver, osuChart, takeLogin } from "./board.ts";
 import { drop, keep, recall } from "./memory.ts";
@@ -101,6 +101,7 @@ export function start(root: HTMLElement, mount: Mount) {
     if (!p?.files) return undefined;
     return { used: p.scores.length, keys: p.skipped?.keys ?? 0, gone: p.skipped?.gone ?? 0, unrated: progress || localChart ? 0 : p.scores.filter((s) => s.valid && !extra.has(s.chart)).length,
       maps: progress ? [] : mapsToCheck(rate(p.scores.filter((s) => s.ranked), chart, new Map(exactOsu(p.scores))).plays),
+      own: progress ? [] : ownPlays(rate(p.scores.filter((s) => s.ranked === false), chart, new Map(exactOsu(p.scores))).plays),
       old: p.scores.length > 0 && p.scores.every((s) => s.ranked == null) };
   };
   const remember = () => keep({ online, added, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);

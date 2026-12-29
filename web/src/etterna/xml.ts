@@ -23,6 +23,8 @@ export interface Score {
   stars?: number;
   /** From scores.db: the chart is ranked, approved or loved, so osu! has a leaderboard for it */
   ranked?: boolean;
+  /** From the player's own file on a map osu! keeps no scores for, so nobody has confirmed it */
+  own?: boolean;
 }
 /** osu!mania plays in scores.db that can't be used: on charts that aren't 4K, and on charts osu!.db doesn't have */
 export interface Skipped { keys: number; gone: number }

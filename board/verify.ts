@@ -2,7 +2,7 @@
 // osu!, and the dans are worked out here, so a visitor can't send made-up ones.
 import { ASKED, clean, type Clean } from "../web/src/calc/clean.ts";
 import { combine } from "../web/src/calc/combine.ts";
-import { playsOver, rate } from "../web/src/calc/player.ts";
+import { playsOver, rate, type Result } from "../web/src/calc/player.ts";
 import { toRate, type Table } from "../web/src/calc/table.ts";
 import { readClean, readOnline, type Online } from "../web/src/etterna/online.ts";
 import { osuAvatar, toProfile, type OsuPlayer, type OsuRating } from "../web/src/osu/scores.ts";
@@ -18,6 +18,8 @@ async function entryOf(p: Online, table: Table, known?: Clean): Promise<Entry> {
 
 export const verify = async (name: string, table: Table): Promise<Entry> => entryOf(await readOnline(name, true), table);
 
+const ownIn = (r: Result) => r.plays.filter((p) => p.status === "counts" && p.side === "rc" && p.score.own).length;
+
 /** The entry of a player who joined with an osu! name alone */
 export function osuEntry(osu: OsuPlayer, known: OsuRating[], waiting: boolean): Entry {
   const rated = new Map(known.map((k) => [`osu${k[0]}`, k]));
@@ -26,7 +28,7 @@ export function osuEntry(osu: OsuPlayer, known: OsuRating[], waiting: boolean): 
     const k = rated.get(key);
     return k && { notes: k[2], eligible: k[3], at: (r) => (r === k[1] ? toRate(k[4]) : null) };
   }, new Map()).both;
-  return { name: osu.name, country: osu.country, avatar: osuAvatar(osu.id), only: "osu", dan: waiting ? null : r.rice.dan, over: waiting ? 0 : playsOver(r), skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), scores: scores.length, unknown: r.unknown.length, at: Date.now(), osu: { name: osu.name, dan: waiting ? null : r.rice.dan, over: waiting ? 0 : playsOver(r), skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), waiting } };
+  return { name: osu.name, country: osu.country, avatar: osuAvatar(osu.id), only: "osu", dan: waiting ? null : r.rice.dan, over: waiting ? 0 : playsOver(r), skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), scores: scores.length, unknown: r.unknown.length, at: Date.now(), osu: { name: osu.name, dan: waiting ? null : r.rice.dan, over: waiting ? 0 : playsOver(r), skills: r.rice.skills.map((s) => (waiting ? null : s.dan)), waiting, own: waiting ? 0 : ownIn(r) } };
 }
 
 /** The entry of a player whose osu! account is connected */
@@ -40,5 +42,5 @@ export async function verifyBoth(name: string, osu: OsuPlayer, known: OsuRating[
     const k = rated.get(key);
     return k ? { notes: k[2], eligible: k[3], at: (r) => (r === k[1] ? toRate(k[4]) : null) } : table.get(key);
   }, new Map());
-  return { ...entry, osu: { name: osu.name, dan: c.osu.rice.dan, over: playsOver(c.osu), skills: c.osu.rice.skills.map((s) => s.dan) }, both: { dan: c.both.rice.dan ?? entry.dan, over: playsOver(c.both), skills: c.both.rice.skills.map((s) => s.dan) } };
+  return { ...entry, osu: { name: osu.name, dan: c.osu.rice.dan, over: playsOver(c.osu), skills: c.osu.rice.skills.map((s) => s.dan), own: ownIn(c.osu) }, both: { dan: c.both.rice.dan ?? entry.dan, over: playsOver(c.both), skills: c.both.rice.skills.map((s) => s.dan) } };
 }

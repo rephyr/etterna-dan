@@ -49,7 +49,7 @@ const connect: Connect = {
   code: (name) => post("/connect/code", { name, secret: secret() }),
   async check(name) { bioPass.set((await post<{ pass: string }>("/connect/check", { name, secret: secret() })).pass); },
   join: (games) => post("/connect/join", passes(games)),
-  plays: (maps) => post("/connect/plays", { osu: pass.get(), maps }),
+  plays: (maps, own) => post("/connect/plays", { osu: pass.get(), maps, own }),
   undo: () => post("/connect/undo", passes()),
   leave: () => post("/connect/leave", passes()),
 };
