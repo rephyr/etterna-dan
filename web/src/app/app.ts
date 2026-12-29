@@ -4,7 +4,7 @@ import { history, rate, type Chart, type Day, type Result } from "../calc/player
 import { Pool } from "../calc/pool.ts";
 import { gunzip, RATES, Table, toRate, type RateRow } from "../calc/table.ts";
 import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } from "../etterna/folder.ts";
-import { AAA, cleanResult } from "../calc/clean.ts";
+import { ASKED, cleanResult } from "../calc/clean.ts";
 import { readClean, readOnline, readSpread } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import { readOsuFiles } from "../osu/files.ts";
@@ -411,7 +411,7 @@ export function start(root: HTMLElement, mount: Mount) {
       const mine = of("etterna"), name = names().etterna;
       if (!mine || !name) return Promise.reject(new Error("Accuracy needs an EtternaOnline name."));
       if (cleaned?.of !== mine) {
-        const result = readClean(name, AAA).then((s) => cleanResult([...mine.scores, ...s], chart));
+        const result = readClean(name, ASKED).then((s) => cleanResult([...mine.scores, ...s], chart));
         cleaned = { of: mine, result };
         result.catch(() => { if (cleaned?.result === result) cleaned = null; });
       }

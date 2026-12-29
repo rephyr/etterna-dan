@@ -1,6 +1,6 @@
 // Leaderboard entries from nothing but names: scores come from EtternaOnline and
 // osu!, and the dans are worked out here, so a visitor can't send made-up ones.
-import { AAA, clean, type Clean } from "../web/src/calc/clean.ts";
+import { ASKED, clean, type Clean } from "../web/src/calc/clean.ts";
 import { combine } from "../web/src/calc/combine.ts";
 import { playsOver, rate } from "../web/src/calc/player.ts";
 import { toRate, type Table } from "../web/src/calc/table.ts";
@@ -12,7 +12,7 @@ async function entryOf(p: Online, table: Table, known?: Clean): Promise<Entry> {
   const r = rate(p.scores, (key) => table.get(key));
   if (r.rice.dan == null) throw new Error(`${p.name} has no dan yet: it takes 4 plays that count, each on a different chart.`);
   // the row is still good without it
-  const acc = known ?? (await readClean(p.name, AAA).then((s) => clean([...s, ...p.scores], (key) => table.get(key)), () => undefined));
+  const acc = known ?? (await readClean(p.name, ASKED).then((s) => clean([...s, ...p.scores], (key) => table.get(key)), () => undefined));
   return { name: p.name, country: p.country, avatar: p.avatar, acc, dan: r.rice.dan, over: playsOver(r), skills: r.rice.skills.map((s) => s.dan), scores: p.scores.length, unknown: r.unknown.length, at: Date.now() };
 }
 

@@ -41,7 +41,7 @@ export function createBoard(api: NonNullable<Actions["board"]>, open: (p: Entry,
   const filter = h("div", { class: "views", role: "group", "aria-label": "Rank by", hidden: !api.osu }, ...shows);
   const kinds = ["Dan", "Accuracy"].map((text, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => measure(!!i) }, text));
   const kind = h("div", { class: "views", role: "group", "aria-label": "Leaderboard of" }, ...kinds);
-  const about = h("p", { class: "about", hidden: true }, "AAAs and better in Etterna. Harder charts and tighter hits are worth more. The dan is the average of the skills.");
+  const about = h("p", { class: "about", hidden: true }, "Etterna scores. Harder charts and tighter hits are worth more, and accuracy under a AAA quickly loses it. The dan is the average of the skills.");
   const order = h("select", { "aria-label": "Rank by", hidden: true }, ...BY.map(([name], i) => h("option", { value: String(i) }, `By ${i ? name : "accuracy dan"}`)));
   order.addEventListener("change", () => { by = Number(order.value); rank(show); });
   function measure(to: boolean) {
