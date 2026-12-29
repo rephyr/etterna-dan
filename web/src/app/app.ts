@@ -100,7 +100,8 @@ export function start(root: HTMLElement, mount: Mount) {
     const p = of("osu");
     if (!p?.files) return undefined;
     return { used: p.scores.length, keys: p.skipped?.keys ?? 0, gone: p.skipped?.gone ?? 0, unrated: progress || localChart ? 0 : p.scores.filter((s) => s.valid && !extra.has(s.chart)).length,
-      maps: progress ? [] : mapsToCheck(rate(p.scores.filter((s) => s.ranked), chart, new Map(exactOsu(p.scores))).plays) };
+      maps: progress ? [] : mapsToCheck(rate(p.scores.filter((s) => s.ranked), chart, new Map(exactOsu(p.scores))).plays),
+      old: p.scores.length > 0 && p.scores.every((s) => s.ranked == null) };
   };
   const remember = () => keep({ online, added, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
 

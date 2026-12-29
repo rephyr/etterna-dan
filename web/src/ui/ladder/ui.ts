@@ -337,12 +337,14 @@ export const mount: Mount = (root, actions) => {
     osuBoard.hidden = !connect || !maps.length;
     const me = connect?.account().osu;
     setText(osuBoard, me ? `Add to the leaderboard as ${me}` : "Log in with osu! to add these to the leaderboard");
-    osuAsk.hidden = !o || !(o.keys || o.gone || o.unrated || !osuBoard.hidden);
+    const again = !!connect && !!o?.old;
+    osuAsk.hidden = !o || !(o.keys || o.gone || o.unrated || again || !osuBoard.hidden);
     if (o) {
       const out = [o.keys && `${count(o.keys)} not on 4K charts`, o.gone && `${count(o.gone)} on charts that are no longer in osu!`].filter(Boolean).join(" and ");
       setText(osuText, `${plays(o.used)} from scores.db.${out ? ` Left out: ${out}.` : ""}${o.unrated ? ` ${plays(o.unrated)} ${o.unrated === 1 ? "isn't" : "aren't"} rated yet. Your osu! folder lets this site rate them all.` : ""}`);
       osuFolder.hidden = !o.unrated;
       if (!osuBoard.hidden) osuText.append(" The leaderboard takes the ones on ranked and loved charts, after checking them with osu!. Only the chart numbers are sent.");
+      else if (again) osuText.append(" To add them to the leaderboard, press Upload scores and choose scores.db and osu!.db again.");
     }
     strip.hidden = progress.hidden && ask.hidden && wrong.hidden && osuAsk.hidden;
 

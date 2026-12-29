@@ -32,7 +32,7 @@ export interface View {
   /** Set when the player has several games here: which one `result` is of, and the dan of each choice */
   games?: { show: Shown; dans: Partial<Record<Shown, number | null>> };
   /** Plays from scores.db: used, left out because they aren't 4K, left out because osu!.db lacks the chart, and on charts only the osu! folder can rate */
-  osuFiles?: { used: number; keys: number; gone: number; unrated: number; /** Ranked and loved maps whose plays can go on the leaderboard, once osu! has confirmed them; empty while charts are being rated */ maps: number[] };
+  osuFiles?: { used: number; keys: number; gone: number; unrated: number; /** Ranked and loved maps whose plays can go on the leaderboard, once osu! has confirmed them; empty while charts are being rated */ maps: number[]; /** Remembered from before the site kept which charts are ranked: the files have to be opened again for the leaderboard */ old?: boolean };
   /** Something the visitor just opened didn't work; the result stays as it was */
   error?: string;
 }
