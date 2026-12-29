@@ -140,6 +140,7 @@ export class Board extends DurableObject<Env> {
 
   /** Counts a visitor's try. Addresses stay in memory and are forgotten after ten minutes. */
   private tooMany(visitor: string): boolean {
+    if (visitor === "owner") return false;
     const now = Date.now();
     for (const [v, t] of this.visitors) if (t.every((x) => x < now - 10 * MINUTE)) this.visitors.delete(v);
     const tries = (this.visitors.get(visitor) ?? []).filter((t) => t > now - 10 * MINUTE);
@@ -544,6 +545,12 @@ export default {
     const board = env.BOARD.get(env.BOARD.idFromName("board"));
 
     if (request.method === "GET") return send(200, await board.list(), { "cache-control": "public, max-age=30" });
+    // the owner adds an EtternaOnline player: curl -X POST -H "authorization: Bearer <ADMIN_KEY>" ".../players?name=..."
+    if (request.method === "POST" && searchParams.get("name")) {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== `Bearer ${env.ADMIN_KEY}`) return send(403, { error: "Not allowed." });
+      const { status, body } = await board.join(searchParams.get("name")!.trim(), "owner");
+      return send(status, body);
+    }
     if (request.method === "POST") {
       if (!allowed) return send(403, { error: "Players are added from the Etterna Dan site." });
       const text = await request.text();
