@@ -205,18 +205,19 @@ test(".qua to .osu: holds, mines, missing zeros, key sounds and indented lists",
   assert.throws(() => toOsuFile("Mode: Keys7\nHitObjects:\n- Lane: 7\n"), /4K/);
 });
 
-test("scores.db and osu!.db: ranked and loved 4K mania only, by name, with rates, old and new versions", () => {
+test("scores.db and osu!.db: 4K mania only, unranked too, by name, with rates, old and new versions", () => {
   const c = (hash: string, id: number, more: Partial<TestChart> = {}): TestChart => ({ hash, id, title: `Song ${id}`, artist: "Ärtist", version: "[4K] X", folder: `${id} Set`, file: `${id}.osu`, status: 4, ...more });
-  const charts = [c("a", 1), c("b", 2, { status: 7, version: "Hard" }), c("c", 3, { status: 2 }), c("d", 4, { keys: 7 }), c("e", 5, { mode: 0 }), c("f", 6, { status: 5 })];
+  const charts = [c("a", 1), c("b", 2, { status: 7, version: "Hard" }), c("c", 3, { status: 2 }), c("d", 4, { keys: 7 }), c("e", 5, { mode: 0 }), c("f", 6, { status: 5 }), c("g", 0, { status: 1 }), c("h", 1, { status: 2 })];
   const when = Date.UTC(2020, 1, 3, 4, 5, 6), judges = [900, 80, 10, 5, 3, 2];
   const s = (hash: string, mods = 0, who = "Me") => ({ hash, mods, who, when, judges });
   const buffer = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer;
-  const scores = scoresDb([s("a", 576), s("a"), s("a", 1 << 23), s("b", 256), s("c"), s("d"), s("e"), s("f", 2), s("f", 0, "Friend"), s("gone")]);
+  const scores = scoresDb([s("a", 576), s("a"), s("a", 1 << 23), s("b", 256), s("c"), s("d"), s("e"), s("f", 2), s("f", 0, "Friend"), s("gone"), s("g"), s("h")]);
   for (const version of [20190101, 20191106, 20250401]) {
     const { profiles, paths } = readOsuFiles(buffer(scores), buffer(osuDb(charts, version)));
-    assert.deepEqual(profiles.map((p) => [p.name, p.scores.length]), [["Me", 5], ["Friend", 1]]);
+    assert.deepEqual(profiles.map((p) => [p.name, p.scores.length]), [["Me", 8], ["Friend", 1]]);
+    assert.deepEqual(profiles[0].skipped, { keys: 2, gone: 1 });
     const me = profiles[0].scores;
-    assert.deepEqual(me.map((x) => [x.chart, x.rate, x.valid]), [["osu1", 150, true], ["osu1", 100, true], ["osu1", 100, false], ["osu2", 75, true], ["osu6", 100, false]]);
+    assert.deepEqual(me.map((x) => [x.chart, x.rate, x.valid]), [["osu1", 150, true], ["osu1", 100, true], ["osu1", 100, false], ["osu2", 75, true], ["osu3", 100, true], ["osu6", 100, false], ["osu-g", 100, true], ["osu-h", 100, true]]);
     assert.deepEqual(me[0].judges, judges);
     assert.equal(me[0].when, "2020-02-03 04:05:06");
     assert.equal(me[0].song, "Song 1 [4K] X");
@@ -226,7 +227,7 @@ test("scores.db and osu!.db: ranked and loved 4K mania only, by name, with rates
   }
   assert.throws(() => readOsuFiles(buffer(scores), buffer(scores)), /osu!\.db/);
   assert.throws(() => readOsuFiles(buffer(Buffer.from("nonsense that is long enough")), buffer(osuDb(charts))), /scores\.db/);
-  assert.throws(() => readOsuFiles(buffer(scoresDb([s("c")])), buffer(osuDb(charts))), /no plays/);
+  assert.throws(() => readOsuFiles(buffer(scoresDb([s("d")])), buffer(osuDb(charts))), /no 4K/);
 });
 
 test("accuracy dan: best runs of 99%, each chart once, chart and accuracy together", () => {

@@ -31,6 +31,8 @@ export interface View {
   names?: Names;
   /** Set when the player has several games here: which one `result` is of, and the dan of each choice */
   games?: { show: Shown; dans: Partial<Record<Shown, number | null>> };
+  /** Plays from scores.db: used, left out because they aren't 4K, left out because osu!.db lacks the chart, and on charts only the osu! folder can rate */
+  osuFiles?: { used: number; keys: number; gone: number; unrated: number };
   /** Something the visitor just opened didn't work; the result stays as it was */
   error?: string;
 }
@@ -112,7 +114,7 @@ export interface Actions {
   /** Pass the drop event's dataTransfer straight on: Etterna.xml, or the Etterna, Save or Songs folder */
   openDrop(data: DataTransfer): void;
   /** Opens the browser's folder picker */
-  openFolder(): void;
+  openFolder(osu?: boolean): void;
   pickProfile(index: number): void;
   /** Copies a link to the result; resolves to the link */
   share(): Promise<string>;

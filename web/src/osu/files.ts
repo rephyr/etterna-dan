@@ -1,7 +1,7 @@
 // osu!stable's own files. scores.db has every local score but only names a chart by its hash;
-// osu!.db says which chart that is, and whether it is ranked or loved.
+// osu!.db says which chart that is. Unranked charts count too.
 import type { Judges } from "../calc/accuracy.ts";
-import type { Profile, Score } from "../etterna/xml.ts";
+import type { Profile, Score, Skipped } from "../etterna/xml.ts";
 
 class Reader {
   private at = 0;
@@ -27,15 +27,15 @@ class Reader {
   }
 }
 
-interface LocalChart { id: number; title: string; artist: string; version: string; path: string; /** Mania stars by rate */ stars: Map<number, number> }
+interface LocalChart { /** The chart's key on this site */ key: string; id: number; ranked: boolean; title: string; artist: string; version: string; path: string; /** Mania stars by rate */ stars: Map<number, number> }
 
 const MANIA = 3, DT = 64, HT = 256;
 /** Ranked, approved, loved */
-const COUNTED = new Set([4, 5, 7]);
+const RANKED = new Set([4, 5, 7]);
 
-/** The ranked and loved 4K mania charts in osu!.db, by hash */
-export function readCharts(buffer: ArrayBuffer): Map<string, LocalChart> {
-  const r = new Reader(buffer), out = new Map<string, LocalChart>();
+/** The 4K mania charts in osu!.db, by hash; null for every other chart */
+export function readCharts(buffer: ArrayBuffer): Map<string, LocalChart | null> {
+  const r = new Reader(buffer), out = new Map<string, LocalChart | null>(), byId = new Map<number, LocalChart>();
   const version = r.i32();
   r.skip(4 + 1 + 8);
   r.str(false);
@@ -66,8 +66,14 @@ export function readCharts(buffer: ArrayBuffer): Map<string, LocalChart> {
     r.str(false); r.str(false); r.skip(2); r.str(false); r.skip(1 + 8 + 1);
     const folder = r.str();
     r.skip(8 + 5 + (old ? 2 : 0) + 4 + 1);
-    if (mode === MANIA && keys === 4 && COUNTED.has(status) && id > 0) out.set(hash, { id, title, artist, version: name, path: `Songs/${folder.replace(/\\/g, "/")}/${file}`, stars });
+    if (mode !== MANIA || keys !== 4) { if (!out.has(hash)) out.set(hash, null); continue; }
+    // a chart that was never uploaded, or a second version of one that was, has no id of its own: its hash is its key
+    const c: LocalChart = { key: `osu-${hash}`, id, ranked: RANKED.has(status), title, artist, version: name, path: `Songs/${folder.replace(/\\/g, "/")}/${file}`, stars };
+    const other = byId.get(id);
+    if (id > 0 && (!other || (c.ranked && !other.ranked))) byId.set(id, c);
+    out.set(hash, c);
   }
+  for (const [id, c] of byId) c.key = `osu${id}`;
   return out;
 }
 
@@ -79,8 +85,8 @@ export interface OsuFiles { profiles: Profile[]; /** Where a chart is in the osu
 
 /** One profile for each name in scores.db, most scores first */
 export function readOsuFiles(scoresDb: ArrayBuffer, osuDb: ArrayBuffer): OsuFiles {
-  let charts: Map<string, LocalChart>;
-  const people = new Map<string, Score[]>(), paths = new Map<string, string>();
+  let charts: Map<string, LocalChart | null>;
+  const people = new Map<string, Score[]>(), skipped = new Map<string, Skipped>(), paths = new Map<string, string>();
   try { charts = readCharts(osuDb); } catch { throw new Error("That osu!.db can't be read. Choose the one next to scores.db in your osu! folder."); }
   try {
     const r = new Reader(scoresDb);
@@ -99,9 +105,15 @@ export function readOsuFiles(scoresDb: ArrayBuffer, osuDb: ArrayBuffer): OsuFile
         const when = r.date();
         r.skip(4 + (version >= 20140721 ? 8 : version >= 20121008 ? 4 : 0));
         if (mods & MODS.target) r.skip(8);
-        if (!c || mode !== MANIA) continue;
+        if (mode !== MANIA) continue;
+        if (!c) {
+          const s = skipped.get(who) ?? { keys: 0, gone: 0 };
+          skipped.set(who, s);
+          s[c === null ? "keys" : "gone"]++;
+          continue;
+        }
         const rate = mods & (DT | MODS.nightcore) ? 150 : mods & HT ? 75 : 100;
-        const key = `osu${c.id}`;
+        const key = c.key;
         paths.set(key, c.path);
         if (!people.has(who)) people.set(who, []);
         const list = people.get(who)!;
@@ -113,6 +125,6 @@ export function readOsuFiles(scoresDb: ArrayBuffer, osuDb: ArrayBuffer): OsuFile
       }
     }
   } catch { throw new Error("That scores.db can't be read. Choose the one in your osu! folder."); }
-  if (!people.size) throw new Error("There are no plays on ranked or loved 4K charts in those files.");
-  return { profiles: [...people].map(([name, scores]) => ({ name: name || "No name", scores, files: true })).sort((a, b) => b.scores.length - a.scores.length), paths };
+  if (!people.size) throw new Error("There are no 4K osu!mania plays in those files.");
+  return { profiles: [...people].map(([name, scores]) => ({ name: name || "No name", scores, files: true, skipped: skipped.get(name) })).sort((a, b) => b.scores.length - a.scores.length), paths };
 }

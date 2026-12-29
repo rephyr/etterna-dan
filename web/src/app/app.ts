@@ -8,7 +8,7 @@ import { CLEAN, cleanResult } from "../calc/clean.ts";
 import { readClean, readOnline, readSpread } from "../etterna/online.ts";
 import { readEtternaXml, type Profile } from "../etterna/xml.ts";
 import { readOsuFiles } from "../osu/files.ts";
-import { GAMES, type Actions, type Game, type Mount, type Names, type Shown, type State } from "../ui/contract.ts";
+import { GAMES, type Actions, type Game, type Mount, type Names, type Shown, type State, type View } from "../ui/contract.ts";
 import { board, readOsu, readQuaver, osuChart, takeLogin } from "./board.ts";
 import { drop, keep, recall } from "./memory.ts";
 import { pack, unpack } from "./share.ts";
@@ -90,9 +90,15 @@ export function start(root: HTMLElement, mount: Mount) {
       name: profiles[at].name, profiles: profiles.map((p) => p.name), profile: at, result: inView()!, days, progress,
       needsSongs: FILES && result.unknown.some((s) => !s.osu) && !found?.songs,
       games: games ? { show: shown, dans: { both: games.both.rice.dan, ...Object.fromEntries((Object.keys(GAMES) as Game[]).filter(of).map((g) => [g, games![g].rice.dan])) } } : undefined,
-      shared: false, error: problem, names: names(),
+      shared: false, error: problem, names: names(), osuFiles: osuNote(),
       avatar: all.find((p) => p.avatar)?.avatar, country: all.find((p) => p.country)?.country,
     } });
+  };
+  /** What became of the plays in scores.db */
+  const osuNote = (): View["osuFiles"] => {
+    const p = of("osu");
+    if (!p?.files) return undefined;
+    return { used: p.scores.length, keys: p.skipped?.keys ?? 0, gone: p.skipped?.gone ?? 0, unrated: progress || localChart ? 0 : p.scores.filter((s) => s.valid && !extra.has(s.chart)).length };
   };
   const remember = () => keep({ online, added, profiles, at, exact: [...exact], extra: [...extra] } satisfies Kept);
 
@@ -152,9 +158,10 @@ export function start(root: HTMLElement, mount: Mount) {
     const from = of("osu");
     if (!from) return;
     let list = from.scores;
+    if (from.files) list = [...list].sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0)); // the ones that can count come first
     if (from.files && !local) {
       const hardest = new Set<string>();
-      for (const s of list.filter((s) => osuAccuracy(s.judges).stable >= 0.9).sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0))) if (hardest.size < DOWNLOADS) hardest.add(s.chart);
+      for (const s of list.filter((s) => /^osu\d+$/.test(s.chart) && osuAccuracy(s.judges).stable >= 0.9)) if (hardest.size < DOWNLOADS) hardest.add(s.chart);
       list = list.filter((s) => hardest.has(s.chart));
     }
     for (const s of list) if (s.valid && !extra.get(s.chart)?.rates.has(s.rate)) want.set(s.chart, [...new Set([...(want.get(s.chart) ?? []), s.rate])]);
@@ -186,7 +193,8 @@ export function start(root: HTMLElement, mount: Mount) {
     doing("osu", null);
     compute();
     const lost = [...want].filter(([key]) => !extra.has(key)).length;
-    if (lost) problem = `${lost === 1 ? "1 osu! chart" : `${lost} osu! charts`} couldn't be downloaded. Start over to try again.`;
+    if (lost && from.files && local) problem = `${lost === 1 ? "1 osu! chart" : `${lost} osu! charts`} couldn't be found in your osu! folder.`;
+    else if (lost && !from.files) problem = `${lost === 1 ? "1 osu! chart" : `${lost} osu! charts`} couldn't be downloaded. Start over to try again.`;
     render();
   }
 
@@ -457,9 +465,9 @@ export function start(root: HTMLElement, mount: Mount) {
       if (entry?.isDirectory) void openFolderObject(fromEntry(entry as FileSystemDirectoryEntry));
       else openFiles(files);
     },
-    openFolder() {
+    openFolder(osu) {
       const pick = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
-      if (pick) {
+      if (pick && !osu) { // Chrome's picker refuses AppData, where osu! is on Windows
         pick.call(window, { id: "etterna", mode: "read" }).then((h) => openFolderObject(fromHandle(h)), () => {});
         return;
       }

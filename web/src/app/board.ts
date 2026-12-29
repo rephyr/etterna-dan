@@ -88,6 +88,7 @@ const server = (id: string) => fetch(`${URL_}/osu/chart/${id}`);
 
 /** `key` is "osu" and the beatmap's id. Tries the mirror first, or the site's server first, then the other. */
 export async function osuChart(key: string, mirrorFirst: boolean): Promise<File | null> {
+  if (!/^osu\d+$/.test(key)) return null; // never uploaded to osu!
   for (const get of mirrorFirst ? [mirror, server] : [server, mirror]) {
     const text = await get(key.slice(3)).then((r) => (r.ok ? r.text() : ""), () => "");
     if (text.startsWith("osu file format") || text.startsWith("\ufeffosu file format")) return new File([text], `${key}.osu`);

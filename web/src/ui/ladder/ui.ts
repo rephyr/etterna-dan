@@ -59,8 +59,9 @@ export const mount: Mount = (root, actions) => {
     h("div", { class: "buttons" },
       h("button", { type: "button", class: "btn", onclick: () => actions.openFolder() }, "Etterna folder"),
       h("button", { type: "button", class: "btn", onclick: () => file.click() }, "Etterna.xml"), file,
+      h("button", { type: "button", class: "btn", hidden: !osuFiles, onclick: () => actions.openFolder(true) }, "osu! folder"),
       h("button", { type: "button", class: "btn", hidden: !osuFiles, onclick: () => dbs.click() }, "scores.db and osu!.db"), dbs),
-    h("p", { hidden: !osuFiles }, "osu! files work from osu!stable, not lazer."));
+    h("p", { hidden: !osuFiles }, "osu! files work from osu!stable, not lazer. Unranked charts count too, and the osu! folder rates all of them."));
   const start = h("div", { class: "copy" },
     startTitle, error,
     byName, note, fromFiles);
@@ -104,8 +105,11 @@ export const mount: Mount = (root, actions) => {
   const progress = h("div", { class: "progress" }, rated, bar);
   const askText = h("p", {});
   const ask = h("div", { class: "ask" }, askText, h("button", { type: "button", class: "btn main", onclick: () => actions.openFolder() }, "Choose the Songs folder"));
+  const osuText = h("p", {});
+  const osuFolder = h("button", { type: "button", class: "btn main", onclick: () => actions.openFolder(true) }, "Choose the osu! folder");
+  const osuAsk = h("div", { class: "ask", hidden: true }, osuText, osuFolder);
   const wrong = h("p", { class: "error", role: "alert" });
-  const strip = h("div", { class: "strip" }, wrong, progress, ask);
+  const strip = h("div", { class: "strip" }, wrong, progress, ask, osuAsk);
   const hint = h("p", { class: "hint" });
 
   // a player's other games: added by name, then all or one of them can be looked at
@@ -178,7 +182,7 @@ export const mount: Mount = (root, actions) => {
       point("Accuracy", "Your judgements are converted to osu! accuracy at OD 8. 96% passes and is worth the chart's dan. Higher is worth more. Down to 91% is worth a little less. A ~ means it is an estimate, because the replay isn't there to measure it from."),
       point("EtternaOnline", "Your name there gets your best 1,000 or so ranked scores." + (actions.files ? " With Etterna.xml (in Save/LocalProfiles/00000000), every score is used, and the ReplaysV2 folder makes osu! accuracy exact." : "")),
       point("Skills", "Each skill is the average of your 20 best charts in it, and needs 4 to have a dan. Your dan is the average of your skills."),
-      ...(actions.games.includes("osu") ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. The charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time." + (actions.files ? " With scores.db and osu!.db, every ranked and loved 4K play on that computer is used." : "")),
+      ...(actions.games.includes("osu") ? [point("osu!", "Your osu! name gets the 4K plays in your osu!mania top 200, with their real accuracy. The charts are downloaded from osu! and osu.direct and rated in this browser, which takes about a minute the first time." + (actions.files ? " With scores.db and osu!.db, every 4K play on that computer is used, unranked charts too. Without the osu! folder, only the 400 hardest charts are downloaded and rated." : "")),
         ...(actions.games.includes("quaver") ? [point("Quaver", "Your Quaver name gets the 4K plays in your best 200. Quaver's timing windows are osu!'s at OD 7, so its charts are rated at OD 7 and the accuracy is exact. Long note releases are easier in Quaver, so LN dans are rougher. The charts are rated on this site's server, once for everyone, which can take a few minutes for charts nobody had before.")] : []),
         point("Several games", "Each skill takes your 20 best charts from any of your games. The same chart played in two games counts once. The games share no chart ids, so it is matched by song name, note count and dan, and a few can slip through. You can look at the games together or one at a time.")] : []),
       ...(board ? [point("Leaderboard", "Players add themselves by logging in with osu!, or with a code in their EtternaOnline bio, and each has one row. The scores and country come from there, so a dan can't be made up. A row updates when its player's dan is looked up, at most once an hour. Players who connected both games are ranked by both together. Rough means more than a fifth of the scores are on charts this site doesn't know."),
@@ -321,7 +325,14 @@ export const mount: Mount = (root, actions) => {
     setText(askText, `${plays(missing)} ${missing === 1 ? "is on a chart" : "are on charts"} this site doesn't know yet. Your Songs folder lets it rate them.`);
     setText(wrong, v.error ?? "");
     wrong.hidden = !v.error;
-    strip.hidden = progress.hidden && ask.hidden && wrong.hidden;
+    const o = v.osuFiles;
+    osuAsk.hidden = !o || !(o.keys || o.gone || o.unrated);
+    if (o) {
+      const out = [o.keys && `${count(o.keys)} not on 4K charts`, o.gone && `${count(o.gone)} on charts that are no longer in osu!`].filter(Boolean).join(" and ");
+      setText(osuText, `${plays(o.used)} from scores.db.${out ? ` Left out: ${out}.` : ""}${o.unrated ? ` ${plays(o.unrated)} ${o.unrated === 1 ? "isn't" : "aren't"} rated yet. Your osu! folder lets this site rate them all.` : ""}`);
+      osuFolder.hidden = !o.unrated;
+    }
+    strip.hidden = progress.hidden && ask.hidden && wrong.hidden && osuAsk.hidden;
 
     board?.me(v.shared ? undefined : v.names?.etterna ?? v.names?.osu, v.names?.etterna ? "etterna" : "osu");
     list.set(cleaned ?? v.result, v.shared, skill);
