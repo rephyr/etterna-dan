@@ -394,6 +394,7 @@ body { margin: 0; }
 .ladder-ui .connect a { color: inherit; text-decoration-color: var(--edge); text-underline-offset: 4px; }
 .ladder-ui .connect .bad { color: #ffb3b8; }
 .ladder-ui .who .both { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--soft); font-size: 14px; }
+.ladder-ui .who .own { flex-basis: 100%; }
 @media (max-width: 640px) {
   .ladder-ui .games input { font-size: 16px; }
   .ladder-ui .connect input { flex: 1 1 100%; font-size: 16px; }
