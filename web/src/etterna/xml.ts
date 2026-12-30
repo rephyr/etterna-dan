@@ -25,6 +25,8 @@ export interface Score {
   ranked?: boolean;
   /** From the player's own file on a map osu! keeps no scores for, so nobody has confirmed it */
   own?: boolean;
+  /** osu! mods that matter: HR has tighter timing, and a course passed with NF is no pass */
+  hr?: boolean; nofail?: boolean;
 }
 /** osu!mania plays in scores.db that can't be used: on charts that aren't 4K, and on charts osu!.db doesn't have */
 export interface Skipped { keys: number; gone: number }

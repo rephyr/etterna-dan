@@ -10,6 +10,7 @@ import mina740 from "../web/public/calc/minacalc-74.0.wasm";
 import mina750 from "../web/public/calc/minacalc-75.0.wasm";
 import { Engine } from "../web/src/calc/engine.ts";
 import { toOsuFile } from "../web/src/quaver/scores.ts";
+import { toRow } from "../web/src/calc/table.ts";
 import type { OsuRating } from "../web/src/osu/scores.ts";
 import type { Env } from "./worker.ts";
 
@@ -36,21 +37,24 @@ export class Rater extends DurableObject<Env> {
     return now < this.pause ? 0 : QUAVER_PER_MINUTE - this.asked.length;
   }
 
-  /** The ratings it has, by map and rate; a Quaver map's id is negative. Also how many are still to come. Missing ones are put in the queue. */
+  /** The ratings it has, by map and rate (1000 more with HR); a Quaver map's id is negative. Also how many are still to come. Missing ones are put in the queue. */
   async ratings(list: [number, number][]): Promise<{ known: OsuRating[]; missing: number }> {
     const sql = this.ctx.storage.sql;
     const known: OsuRating[] = [];
-    let missing = 0;
+    let missing = 0, old = false;
     let queued = Number(sql.exec("SELECT COUNT(*) AS n FROM wanted").one().n);
     for (const [map, rate] of list) {
       const r = sql.exec("SELECT rating FROM ratings WHERE map = ? AND rate = ?", map, rate).toArray()[0];
-      if (r) { known.push(JSON.parse(r.rating as string)); continue; }
+      const have = r && (JSON.parse(r.rating as string) as OsuRating);
+      if (have) known.push(have);
+      if (have && have.length > 5) continue;
       const waiting = sql.exec("SELECT tries FROM wanted WHERE map = ? AND rate = ?", map, rate).toArray()[0];
       if (waiting && Number(waiting.tries) >= TRIES) continue; // can't be downloaded: nobody should wait for it
-      missing++;
+      // ratings from before hybrids and prints are good until the chart is rated again: nobody waits for those
+      if (have) old = true; else missing++;
       if (!waiting && queued < QUEUE) { sql.exec("INSERT INTO wanted (map, rate) VALUES (?, ?)", map, rate); queued++; }
     }
-    if (missing && (await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now());
+    if ((missing || old) && (await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now());
     return { known, missing };
   }
 
@@ -73,8 +77,7 @@ export class Rater extends DurableObject<Env> {
         if (!r.ok) throw new Error(`chart ${map}: ${r.status}`);
         const file = map < 0 ? new TextEncoder().encode(toOsuFile(await r.text())) : new Uint8Array(await r.arrayBuffer());
         const c = this.engine.rateOsu(file, [rate]);
-        const q = c.rates[0];
-        const rating: OsuRating = [map, rate, c.notes, c.eligible, [q.dan, q.side ?? "", q.tiles.join(","), q.vibro ? 1 : 0, q.vibroShare]];
+        const rating: OsuRating = [map, rate, c.notes, c.eligible, toRow(c.rates[0]), c.print];
         sql.exec("INSERT OR REPLACE INTO ratings (map, rate, rating) VALUES (?, ?, ?)", map, rate, JSON.stringify(rating));
         sql.exec("DELETE FROM wanted WHERE map = ? AND rate = ?", map, rate);
       } catch (error) {

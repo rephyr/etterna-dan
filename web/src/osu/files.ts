@@ -77,7 +77,7 @@ export function readCharts(buffer: ArrayBuffer): Map<string, LocalChart | null> 
   return out;
 }
 
-const MODS = { easy: 2, relax: 128, nightcore: 512, auto: 2048, autopilot: 8192, random: 1 << 21, cinema: 1 << 22, target: 1 << 23 };
+const MODS = { nofail: 1, easy: 2, hardrock: 16, relax: 128, nightcore: 512, auto: 2048, autopilot: 8192, random: 1 << 21, cinema: 1 << 22, target: 1 << 23 };
 /** Mods that change the notes or the timing, or play by themselves */
 const CHANGED = MODS.easy | MODS.relax | MODS.auto | MODS.autopilot | MODS.random | MODS.cinema | MODS.target;
 
@@ -120,7 +120,7 @@ export function readOsuFiles(scoresDb: ArrayBuffer, osuDb: ArrayBuffer): OsuFile
         list.push({
           id: `${key}-${rate}-${list.length}`, chart: key, song: `${c.title} ${c.version.startsWith("[") ? c.version : `[${c.version}]`}`, title: c.title, pack: c.artist, steps: "", rate,
           when: Number.isFinite(when) && when > 0 ? new Date(when).toISOString().slice(0, 19).replace("T", " ") : "",
-          wife: NaN, judges: [j320, j300, j200, j100, j50, miss] as Judges, passed: true, valid: !(mods & CHANGED), osu: true, ranked: c.ranked, stars: c.stars.get(rate) ?? c.stars.get(100),
+          wife: NaN, judges: [j320, j300, j200, j100, j50, miss] as Judges, passed: true, valid: !(mods & CHANGED), osu: true, ranked: c.ranked, ...(mods & MODS.hardrock ? { hr: true } : {}), ...(mods & MODS.nofail ? { nofail: true } : {}), stars: c.stars.get(rate) ?? c.stars.get(100),
         });
       }
     }

@@ -4,7 +4,7 @@
 pub mod sha1;
 pub mod sm;
 
-use dan_calc::{Chart, Error, Estimate, Family};
+use dan_calc::{Chart, Error, Estimate, Family, PlayedOd};
 use dan_core::rate_vibro::{check_rate_vibro, RateVibroCheck};
 use dan_core::dan_eligibility::inspect_chart_dan_eligibility;
 use sm::{Note, SmChart, SmFile};
@@ -83,6 +83,9 @@ fn rate_json(rate: f64, v: &RateVibroCheck, estimate: Result<Estimate, Error>) -
     }
     let _ = write!(o, ",\"tiles\":[{}]", e.tiles.iter().map(|t| quote(t)).collect::<Vec<_>>().join(","));
     let _ = write!(o, ",\"vibro\":{},\"vibroShare\":{}", v.vibro || v.unrateable || v.jumptrill, v.adjustment.as_ref().map_or(0.0, |a| a.judgement_share));
+    if let Some((dan, tiles)) = &e.other {
+        let _ = write!(o, ",\"other\":{{\"dan\":{dan},\"tiles\":[{}]}}", tiles.iter().map(|t| quote(t)).collect::<Vec<_>>().join(","));
+    }
     if let Some(m) = &e.msd {
         let _ = write!(o, ",\"msd\":{{{}}}", m.iter().filter(|(_, v)| v.is_finite()).map(|(k, v)| format!("{}:{v:.3}", quote(k))).collect::<Vec<_>>().join(","));
     }
@@ -164,13 +167,44 @@ pub unsafe extern "C" fn rate_osu(ptr: *mut u8, len: usize, rates: *mut u8, coun
     give(rates_json(&String::from_utf8_lossy(&osu), &rates))
 }
 
-fn rates_json(osu: &str, rates: &[f64]) -> String {
+/// A rate from JavaScript: whole percents, and 1000 more when it was played with HR.
+fn read_rate(code: f64) -> (f64, Option<PlayedOd>) {
+    if code >= 10.0 { (((code - 10.0) * 100.0).round() / 100.0, Some(PlayedOd::Hr)) } else { (code, None) }
+}
+
+/// The chart's notes as 12 hex digits, whatever its speed, offset, name and hit windows: reuploads and rate edits
+/// of one chart share it. The columns of each row in order, and which of them start a hold.
+pub fn print(notes: &[(f64, u32, bool)]) -> String {
+    let mut notes = notes.to_vec();
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut eat = |row: u32| for b in row.to_le_bytes() { hash = (hash ^ b as u64).wrapping_mul(0x0100_0000_01b3); };
+    let (mut row, mut at) = (0u32, f64::NEG_INFINITY);
+    for (time, col, hold) in notes {
+        // chords can come apart by a millisecond or two when a rate edit is rounded
+        if time - at > 3.0 {
+            if row != 0 { eat(row); }
+            row = 0;
+            at = time;
+        }
+        row |= 1 << (col * 2) | (hold as u32) << (col * 2 + 1);
+    }
+    eat(row);
+    format!("{:012x}", (hash ^ (hash >> 48)) & 0xffff_ffff_ffff)
+}
+
+fn print_of(map: &dan_core::ManiaBeatmap) -> String {
+    print(&map.notes.iter().map(|n| (n.time, n.column.rem_euclid(16) as u32, n.is_hold)).collect::<Vec<_>>())
+}
+
+fn rates_json(osu: &str, codes: &[f64]) -> String {
     let chart = Chart::new(osu);
+    let rates: Vec<(f64, Option<PlayedOd>)> = codes.iter().map(|&c| read_rate(c)).collect();
     let eligible = chart.map().notes.len() > 20 && inspect_chart_dan_eligibility(chart.map()).eligible;
-    let vibro: Vec<RateVibroCheck> = rates.iter().map(|&r| check_rate_vibro(chart.map(), r, false, false)).collect();
-    let wanted: Vec<(f64, bool)> = rates.iter().zip(&vibro).map(|(&r, v)| (r, v.adjustment.is_some())).collect();
-    let list: Vec<String> = chart.estimates(&wanted).into_iter().zip(rates.iter().zip(&vibro)).map(|(e, (&r, v))| rate_json(r, v, e)).collect();
-    format!("{{\"eligible\":{eligible},\"notes\":{},\"length\":{:.1},\"rates\":[{}]}}", chart.map().notes.len(), chart.map().total_length / 1000.0, list.join(","))
+    let vibro: Vec<RateVibroCheck> = rates.iter().map(|&(r, _)| check_rate_vibro(chart.map(), r, false, false)).collect();
+    let wanted: Vec<(f64, bool, Option<PlayedOd>)> = rates.iter().zip(&vibro).map(|(&(r, od), v)| (r, v.adjustment.is_some(), od)).collect();
+    let list: Vec<String> = chart.estimates(&wanted).into_iter().zip(rates.iter().zip(&vibro)).map(|(e, (&(r, _), v))| rate_json(r, v, e)).collect();
+    format!("{{\"eligible\":{eligible},\"notes\":{},\"length\":{:.1},\"print\":\"{}\",\"rates\":[{}]}}", chart.map().notes.len(), chart.map().total_length / 1000.0, print_of(chart.map()), list.join(","))
 }
 
 #[cfg(test)]
@@ -180,6 +214,19 @@ mod tests {
     #[test]
     fn sha1_matches() {
         assert_eq!(sha1::hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+    }
+
+    #[test]
+    fn the_print_ignores_speed_and_offset() {
+        let notes = [(0.0, 0, false), (0.0, 3, false), (100.0, 1, true), (200.0, 2, false)];
+        let edit = |rate: f64, by: f64| notes.map(|(t, c, h)| (t / rate + by, c, h));
+        assert_eq!(print(&notes), print(&edit(1.35, 77.0)));
+        let mut moved = notes;
+        moved[3].1 = 3;
+        assert_ne!(print(&notes), print(&moved));
+        assert_ne!(print(&notes), print(&notes.map(|(t, c, _)| (t, c, false))));
+        assert_eq!(read_rate(11.5).0, 1.5);
+        assert!(read_rate(11.5).1.is_some() && read_rate(1.5).1.is_none());
     }
 
     #[test]

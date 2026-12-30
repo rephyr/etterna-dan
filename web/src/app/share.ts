@@ -4,7 +4,7 @@ import { LN_SKILLS, RICE_SKILLS, barFor } from "../calc/player.ts";
 
 const PLAYS = 6, NAME = 60;
 
-type Packed = [1, string, number | null, (number | null)[], number[], number | null, (number | null)[], number[], (string | number | null)[][]];
+type Packed = [1, string, number | null, (number | null)[], number[], number | null, (number | null)[], number[], (string | number | null)[][], (string | null)[]?];
 
 const base64 = {
   to: (b: Uint8Array) => btoa(Array.from(b, (c) => String.fromCharCode(c)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
@@ -20,7 +20,7 @@ export async function pack(name: string, r: Result): Promise<string> {
   const data: Packed = [1, cut(name), ...dans(r.rice), ...dans(r.ln), best.map((p) => [
     cut(p.score.song), cut(p.score.pack), p.score.rate, p.score.osu ? null : Math.round(p.score.wife * 1e4), Math.round(p.osu * 1e4),
     Math.round(p.chartDan! * 100), Math.round(p.dan! * 100), p.side!, p.skills.join(","),
-  ])] as unknown as Packed;
+  ]), [r.rice.course?.name ?? null, r.ln.course?.name ?? null]] as unknown as Packed;
   return base64.to(await through(new TextEncoder().encode(JSON.stringify(data)), new CompressionStream("deflate-raw")));
 }
 
@@ -31,7 +31,7 @@ export async function unpack(text: string): Promise<{ name: string; result: Resu
     if (d[0] !== 1) return null;
     const dan = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0.5, Math.min(20.5, v)) : null);
     const ladder = (side: "rc" | "ln", at: 2 | 5): Ladder => ({
-      side, dan: dan(d[at]),
+      side, dan: dan(d[at]), ...(typeof d[9]?.[side === "ln" ? 1 : 0] === "string" && dan(d[at]) != null ? { course: { name: cut(d[9][side === "ln" ? 1 : 0]!), dan: dan(d[at])! } } : {}),
       skills: (side === "ln" ? LN_SKILLS : RICE_SKILLS).map((id, i) => ({ id, dan: dan(d[at + 1 as 3][i]), have: Number(d[at + 2 as 4][i]) || 0, need: 20, floor: null })),
     });
     const plays = d[8].slice(0, PLAYS).map((p, i): Play => {

@@ -6,9 +6,9 @@ export type Bytes = (name: string) => Promise<BufferSource>;
 export interface ChartInfo { type: string; diff: string; key: string; notes: number }
 export interface RateResult {
   r: number; dan: number | null; side?: "rc" | "ln"; conf?: number; tiles: string[];
-  vibro: boolean; vibroShare: number; msd?: Record<string, number>; error?: string;
+  vibro: boolean; vibroShare: number; other?: { dan: number; tiles: string[] }; msd?: Record<string, number>; error?: string;
 }
-export interface ChartResult { eligible: boolean; notes: number; length: number; rates: RateResult[] }
+export interface ChartResult { eligible: boolean; notes: number; length: number; print: string; rates: RateResult[] }
 
 type Fn = (...args: number[]) => number;
 
@@ -140,7 +140,7 @@ export class Engine {
     return this.guard(() => this.text(this.e.osu_text(index)));
   }
 
-  /** `rates` in whole percents */
+  /** `rates` in whole percents, 1000 more for HR */
   rate(index: number, rates: number[]): ChartResult | null {
     const list = new Uint8Array(new Int32Array(rates).buffer);
     return this.guard(() => JSON.parse(this.text(this.e.rate_chart(index, this.give(list), rates.length))));

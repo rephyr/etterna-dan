@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { engine } from "./node-engine.ts";
-import { RATES } from "../web/src/calc/table.ts";
+import { RATES, toRow } from "../web/src/calc/table.ts";
 
 const OUT = new URL("../local/charts.jsonl", import.meta.url);
 
@@ -50,7 +50,7 @@ if (isMainThread) {
         if (i < 0) continue;
         try {
           const r = e.rate(i, RATES);
-          if (r) out += JSON.stringify({ key, notes: charts[i].notes, eligible: r.eligible, rates: r.rates.map((q) => [q.dan, q.side ?? "", q.tiles.join(","), q.vibro ? 1 : 0, +q.vibroShare.toFixed(3)]) }) + "\n";
+          if (r) out += JSON.stringify({ key, notes: charts[i].notes, eligible: r.eligible, print: r.print, rates: r.rates.map((q) => toRow({ ...q, vibroShare: +q.vibroShare.toFixed(3) })) }) + "\n";
         } catch (error) {
           console.log(`${path}: ${error}`);
           e.read(readFileSync(path));

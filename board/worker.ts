@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import charts from "../web/public/calc/charts.bin";
 import { ACC_SKILLS, measured } from "../web/src/calc/clean.ts";
 import { gunzip, Table } from "../web/src/calc/table.ts";
-import { checkedPlays, compact, ownPlay, readOwn, withChecked, type OsuPlay, type OsuPlayer } from "../web/src/osu/scores.ts";
+import { canCount, checkedPlays, compact, ownPlay, ratedAt, readOwn, withChecked, type OsuPlay, type OsuPlayer } from "../web/src/osu/scores.ts";
 import { compact as compactQuaver, type QuaverPlayer } from "../web/src/quaver/scores.ts";
 import type { Entry } from "../web/src/ui/contract.ts";
 import { readBio, readSpread } from "../web/src/etterna/online.ts";
@@ -26,6 +26,8 @@ const QUAVER_PER_MINUTE = 7, QUAVER_PAGES = 4;
 const LOOKS = 1000;
 /** Maps from a player's own list: how many at a time and how often osu! is asked, how many a player can send and have, and tries for each */
 const CHECKS = 4, CHECKS_EVERY = 10_000, CHECK_TRIES = 3, SENT = 150, KEPT = 600;
+/** How often each osu! player on the board is asked for new plays (osu! lists those of the last 24 hours), and the least time between two players */
+const TRACK_EVERY = 4 * 60 * MINUTE, TRACK_GAP = 10_000;
 /** Replays measured at a time, how often, and how often one is tried */
 const REPLAYS = 4, REPLAYS_EVERY = 15_000, REPLAY_TRIES = 3;
 
@@ -54,7 +56,11 @@ export class Board extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS checks (osu_id INTEGER, map INTEGER, plays TEXT NOT NULL DEFAULT '[]', todo INTEGER NOT NULL DEFAULT 1, tries INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (osu_id, map)) WITHOUT ROWID");
     // plays on unranked maps from a player's own scores.db; todo is 1 until osu! has told what the map is
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS owns (osu_id INTEGER, map INTEGER, rate INTEGER, play TEXT NOT NULL, todo INTEGER NOT NULL DEFAULT 1, tries INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (osu_id, map, rate)) WITHOUT ROWID");
+    // the best play on each chart and rate that osu! listed as recent, and when each player was last asked about
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS saved (osu_id INTEGER, map INTEGER, rate INTEGER, play TEXT NOT NULL, PRIMARY KEY (osu_id, map, rate)) WITHOUT ROWID");
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS tracked (osu_id INTEGER PRIMARY KEY, at INTEGER NOT NULL)");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS removed (name TEXT PRIMARY KEY COLLATE NOCASE)");
+    void ctx.blockConcurrencyWhile(async () => { if ((await ctx.storage.getAlarm()) == null) await ctx.storage.setAlarm(Date.now() + 1000); });
   }
 
   list(): Entry[] {
@@ -108,6 +114,41 @@ export class Board extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Date.now() + 1000);
     const todo = Number(sql.exec("SELECT COUNT(*) AS n FROM checks WHERE todo = 1").one().n);
     return { status: 200, body: { maps: list.length, own: own.length, minutes: Math.max(1, Math.ceil((todo / CHECKS) * (CHECKS_EVERY / MINUTE))) } };
+  }
+
+  private trackedAt = 0;
+  /** The osu! player who was asked about longest ago, and when their turn is */
+  private nextTracked(): { id: number; due: number } | null {
+    const one = this.ctx.storage.sql.exec("SELECT p.id, COALESCE(t.at, 0) AS at FROM (SELECT osu_id AS id FROM links UNION SELECT id FROM osu_players) p LEFT JOIN tracked t ON t.osu_id = p.id ORDER BY at LIMIT 1").toArray()[0];
+    return one ? { id: one.id as number, due: Math.max((one.at as number) + TRACK_EVERY, this.trackedAt + TRACK_GAP) } : null;
+  }
+
+  /** Saves one player's new plays. Only what beats the play already saved is kept, and only what can count. */
+  private async track() {
+    const sql = this.ctx.storage.sql, one = this.nextTracked();
+    if (!this.env.OSU_ID || !one || one.due > Date.now()) return;
+    this.trackedAt = Date.now();
+    // also when osu! doesn't answer, so one player can't hold up the others
+    sql.exec("INSERT OR REPLACE INTO tracked (osu_id, at) VALUES (?, ?)", one.id, Date.now());
+    try {
+      const found: OsuPlay[] = [];
+      for (let offset = 0; offset < 300; offset += 100) {
+        const page = (await this.askOsu(`users/${one.id}/scores/recent?mode=mania&include_fails=0&limit=100&offset=${offset}`)) ?? [];
+        found.push(...compact(page));
+        if (page.length < 100) break;
+      }
+      let better = false;
+      // they may have left the board while osu! was answering
+      if (!sql.exec("SELECT 1 FROM links WHERE osu_id = ? UNION ALL SELECT 1 FROM osu_players WHERE id = ?", one.id, one.id).toArray().length) return;
+      for (const play of withChecked([], found.filter(canCount))) {
+        const [map, rate] = ratedAt(play);
+        const old = sql.exec("SELECT play FROM saved WHERE osu_id = ? AND map = ? AND rate = ?", one.id, map, rate).toArray()[0];
+        if (old && withChecked([JSON.parse(old.play as string)], [play])[0] !== play) continue;
+        sql.exec("INSERT OR REPLACE INTO saved (osu_id, map, rate, play) VALUES (?, ?, ?, ?)", one.id, map, rate, JSON.stringify(play));
+        better = true;
+      }
+      if (better) this.checked(one.id);
+    } catch (error) { console.error(String(error)); }
   }
 
   private checkedAt = 0;
@@ -199,7 +240,7 @@ export class Board extends DurableObject<Env> {
     const link = sql.exec("SELECT etterna FROM links WHERE osu_id = ?", player.id).toArray()[0];
     if (link) return this.join(link.etterna as string, visitor);
     try {
-      const { known, missing } = await this.rater().ratings(player.plays.map((p) => [p[0], p[4]]));
+      const { known, missing } = await this.rater().ratings(player.plays.map(ratedAt));
       const entry = osuEntry(player, known, missing > 0);
       if (!missing && entry.dan == null) return { status: 422, body: { error: `${player.name} has no dan yet: it takes 4 plays that count, each on a different chart.` } };
       if (missing) {
@@ -256,7 +297,7 @@ export class Board extends DurableObject<Env> {
     try {
       const player = await this.best(`@${encodeURIComponent(name)}`);
       if (!player) return { status: 404, body: { error: `osu! has no player called ${name}.` } };
-      player.known = (await this.env.RATER.get(this.env.RATER.idFromName("rater")).ratings(player.plays.map((p) => [p[0], p[4]]))).known;
+      player.known = (await this.env.RATER.get(this.env.RATER.idFromName("rater")).ratings(player.plays.map(ratedAt))).known;
       this.osuKept.set(id, { at: now, player });
       return { status: 200, body: player };
     } catch (error) {
@@ -308,8 +349,9 @@ export class Board extends DurableObject<Env> {
     if (!user) { if (typeof who === "number") throw new Error(`osu! has no player ${who}`); return null; }
     const pages = await Promise.all([0, 100].map((offset) => this.askOsu(`users/${user.id}/scores/best?mode=mania&limit=100&offset=${offset}`)));
     const checked = this.ctx.storage.sql.exec("SELECT plays FROM checks WHERE osu_id = ?", user.id).toArray().flatMap((r) => JSON.parse(r.plays as string) as OsuPlay[]);
+    const saved = this.ctx.storage.sql.exec("SELECT play FROM saved WHERE osu_id = ?", user.id).toArray().map((r) => JSON.parse(r.play as string) as OsuPlay);
     const own = this.ctx.storage.sql.exec("SELECT play FROM owns WHERE osu_id = ? AND todo = 0", user.id).toArray().map((r) => JSON.parse(r.play as string) as OsuPlay);
-    return { id: user.id, name: user.username, country: user.country_code ?? null, plays: withChecked(compact(pages.flatMap((p) => p ?? [])), [...checked, ...own]) };
+    return { id: user.id, name: user.username, country: user.country_code ?? null, plays: withChecked(compact(pages.flatMap((p) => p ?? [])), [...checked, ...saved, ...own]) };
   }
 
   private async askOsu(path: string): Promise<any> {
@@ -355,11 +397,12 @@ export class Board extends DurableObject<Env> {
   async alarm() {
     const sql = this.ctx.storage.sql;
     await this.checkSome();
+    await this.track();
     const link = sql.exec("SELECT etterna, osu_id, tries FROM links WHERE tries IS NOT NULL ORDER BY tries LIMIT 1").toArray()[0] as { etterna: string; osu_id: number; tries: number } | undefined;
     if (link) {
       try {
         const osu = await this.playsOf(link.osu_id);
-        const { known, missing } = await this.rater().ratings(osu.plays.map((p) => [p[0], p[4]]));
+        const { known, missing } = await this.rater().ratings(osu.plays.map(ratedAt));
         if (missing && link.tries < LOOKS) sql.exec("UPDATE links SET tries = tries + 1 WHERE etterna = ?", link.etterna);
         else {
           const table = await (this.table ??= gunzip(new Blob([charts])).then((b) => new Table(b)));
@@ -385,7 +428,7 @@ export class Board extends DurableObject<Env> {
       const here = () => sql.exec("SELECT 1 FROM osu_players WHERE id = ?", one.id).toArray().length > 0;
       try {
         const osu = await this.playsOf(one.id);
-        const { known, missing } = await this.rater().ratings(osu.plays.map((p) => [p[0], p[4]]));
+        const { known, missing } = await this.rater().ratings(osu.plays.map(ratedAt));
         if (missing && one.tries < LOOKS) sql.exec("UPDATE osu_players SET tries = tries + 1 WHERE id = ?", one.id);
         else {
           const entry = osuEntry(osu, known, false);
@@ -402,7 +445,7 @@ export class Board extends DurableObject<Env> {
     const left = Number(sql.exec("SELECT (SELECT COUNT(*) FROM links WHERE tries IS NOT NULL) + (SELECT COUNT(*) FROM osu_players WHERE tries IS NOT NULL) AS n").one().n);
     const unmeasured = sql.exec("SELECT 1 FROM replays WHERE ms IS NULL AND tries < ? LIMIT 1", REPLAY_TRIES).toArray().length;
     const unchecked = sql.exec("SELECT 1 FROM checks WHERE todo = 1 UNION ALL SELECT 1 FROM owns WHERE todo = 1 LIMIT 1").toArray().length;
-    const next = [...(left ? [Date.now() + 10_000 / left] : []), ...(unmeasured ? [this.replaysAt + REPLAYS_EVERY] : []), ...(unchecked ? [this.checkedAt + CHECKS_EVERY] : [])];
+    const next = [...(left ? [Date.now() + 10_000 / left] : []), ...(unmeasured ? [this.replaysAt + REPLAYS_EVERY] : []), ...(unchecked ? [this.checkedAt + CHECKS_EVERY] : []), ...(this.env.OSU_ID ? [this.nextTracked()?.due ?? []].flat() : [])];
     if (next.length) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, Math.min(...next)));
   }
 
@@ -479,7 +522,7 @@ export class Board extends DurableObject<Env> {
     }
     if (step === "leave") {
       const id = osu?.id ?? (link ? link.osu_id : null);
-      if (id) { sql.exec("DELETE FROM osu_players WHERE id = ?", id); sql.exec("DELETE FROM checks WHERE osu_id = ?", id); sql.exec("DELETE FROM owns WHERE osu_id = ?", id); }
+      if (id) { sql.exec("DELETE FROM osu_players WHERE id = ?", id); sql.exec("DELETE FROM checks WHERE osu_id = ?", id); sql.exec("DELETE FROM owns WHERE osu_id = ?", id); sql.exec("DELETE FROM saved WHERE osu_id = ?", id); sql.exec("DELETE FROM tracked WHERE osu_id = ?", id); }
       if (etterna) { sql.exec("DELETE FROM players WHERE name = ?", etterna); sql.exec("DELETE FROM replays WHERE name = ?", etterna); }
     }
     return { status: 200, body: { ok: true } };
@@ -541,14 +584,14 @@ export class Board extends DurableObject<Env> {
     if (!row) return;
     this.ctx.storage.sql.exec("DELETE FROM osu_players WHERE id = ?", row.id);
     this.ctx.storage.sql.exec("DELETE FROM checks WHERE osu_id = ?", row.id);
-    this.ctx.storage.sql.exec("DELETE FROM owns WHERE osu_id = ?", row.id);
+    for (const t of ["owns", "saved", "tracked"]) this.ctx.storage.sql.exec(`DELETE FROM ${t} WHERE osu_id = ?`, row.id);
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO removed (name) VALUES (?)", `osu:${row.id}`);
   }
 
   remove(name: string) {
     this.ctx.storage.sql.exec("DELETE FROM replays WHERE name = ?", name);
     this.ctx.storage.sql.exec("DELETE FROM players WHERE name = ?", name);
-    for (const t of ["checks", "owns"]) this.ctx.storage.sql.exec(`DELETE FROM ${t} WHERE osu_id IN (SELECT osu_id FROM links WHERE etterna = ?)`, name);
+    for (const t of ["checks", "owns", "saved", "tracked"]) this.ctx.storage.sql.exec(`DELETE FROM ${t} WHERE osu_id IN (SELECT osu_id FROM links WHERE etterna = ?)`, name);
     this.ctx.storage.sql.exec("DELETE FROM links WHERE etterna = ?", name);
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO removed (name) VALUES (?)", name);
   }

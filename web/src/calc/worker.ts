@@ -1,5 +1,5 @@
 import { Engine, type ChartResult, type Modules } from "./engine.ts";
-import type { ChartRow, RateRow } from "./table.ts";
+import { toRow, type ChartRow } from "./table.ts";
 
 export interface Job { id: number; file: File; /** chart key to the rates wanted */ want: Map<string, number[]>; /** The file is a .osu, and this is its key */ osu?: string }
 export interface Done { id: number; charts: { row: ChartRow; rates: number[] }[] }
@@ -11,7 +11,7 @@ self.onmessage = async ({ data }: MessageEvent<Modules | Job>) => {
   try {
     const bytes = new Uint8Array(await data.file.arrayBuffer());
     const add = (key: string, rates: number[], notes: number, r: ChartResult) =>
-      out.charts.push({ rates, row: { key, notes, eligible: r.eligible, rates: r.rates.map((q): RateRow => [q.dan, q.side ?? "", q.tiles.join(","), q.vibro ? 1 : 0, q.vibroShare]) } });
+      out.charts.push({ rates, row: { key, notes, eligible: r.eligible, print: r.print, rates: r.rates.map(toRow) } });
     if (data.osu) {
       const rates = data.want.get(data.osu)!;
       const r = engine.rateOsu(bytes, rates);

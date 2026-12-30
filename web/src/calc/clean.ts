@@ -88,7 +88,7 @@ function shares(sets: number[], jack: boolean): number[] {
 export function cleanResult(scores: Score[], chart: (key: string) => Chart | undefined): Result {
   const runs = [...new Map(scores.map((s) => [s.id, s])).values()].filter((s) => s.wife >= ASKED && s.sets);
   const { plays, ln, unknown } = rate(runs, chart);
-  const mine = plays.filter((p) => p.side !== "ln");
+  const mine = plays.filter((p) => p.side !== "ln" && !p.second);
   for (const p of mine) {
     if (p.dan == null || p.chartDan == null) continue;
     const { sets, wife } = p.score, notes = notesIn(p.score), jack = p.skills[0] === "jack";

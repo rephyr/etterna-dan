@@ -82,6 +82,9 @@ pub struct Estimate {
     /// under 6K/7K `speed`, `chordstream`/`bracket` under 6K/7K `stream`.
     /// Empty for the other tiles.
     pub tile_tags: Vec<(String, Vec<String>)>,
+    /// Etterna Dan: the dan and tiles of a hybrid's other half, where Mania
+    /// Tracker credits it as well (`hybridRiceCreditFor`, `hybridLnCreditFor`)
+    pub other: Option<(f64, Vec<String>)>,
     tile_chart: tiles::TileChart,
 }
 
@@ -143,7 +146,7 @@ impl<'a> Chart<'a> {
         &self.map
     }
 
-    fn classify(&self, rate: f64, adjust_vibro: bool, ctx: &ChartContext) -> Result<(chart_pipeline::classifier::ChartClassification, Option<chart_pipeline::msd::MsdResult>), Unported> {
+    fn classify(&self, rate: f64, adjust_vibro: bool, od: Option<PlayedOd>, ctx: &ChartContext) -> Result<(chart_pipeline::classifier::ChartClassification, Option<chart_pipeline::msd::MsdResult>), Unported> {
         let options = MsdOptions { key_count: Some(self.map.key_count), rate: Some(rate), adjust_vibro, include_ln_skill: true, ..Default::default() };
         let msd = compute_msd(self.osu_text, &options, &self.map, Some(&self.parsed));
         let input = ClassifyInput {
@@ -151,6 +154,7 @@ impl<'a> Chart<'a> {
             star_rating: self.star_rating,
             total_length: if self.map.total_length > 0.0 { Some(self.map.total_length / 1000.0) } else { None },
             version: self.map.version.clone(),
+            od_flag: od,
             adjust_vibro,
             file_speed: Some(1.0),
             ..Default::default()
@@ -160,47 +164,68 @@ impl<'a> Chart<'a> {
     }
 
     /// `adjust_vibro` at a rate leaves its vibro sections out, as `Options::vibro_adjusted` does.
-    pub fn estimates(&self, rates: &[(f64, bool)]) -> Vec<Result<Estimate, Error>> {
+    pub fn estimates(&self, rates: &[(f64, bool, Option<PlayedOd>)]) -> Vec<Result<Estimate, Error>> {
         let ctx = ChartContext::new(self.osu_text, &self.map, &self.parsed);
-        rates.iter().map(|&(rate, adjust)| self.estimate_at(rate, adjust, &ctx).map_err(|Unported(m)| Error(m))).collect()
+        rates.iter().map(|&(rate, adjust, od)| self.estimate_at(rate, adjust, od, &ctx).map_err(|Unported(m)| Error(m))).collect()
     }
 
-    fn estimate_at(&self, rate: f64, adjust_vibro: bool, ctx: &ChartContext) -> Result<Estimate, Unported> {
-        let (c, msd) = self.classify(rate, adjust_vibro, ctx)?;
+    /// The rice tiles; the chart's facts are read at 1.0x, as the site stores them.
+    fn rice_tile_chart(&self, rate: f64, ctx: &ChartContext) -> Result<tiles::TileChart, Unported> {
+        if self.base.get().is_none() {
+            let (base, base_msd) = self.classify(1.0, false, None, ctx)?;
+            let kc = self.map.key_count as f64;
+            let lean = lean_classification(
+                base,
+                compute_note_bpm(self.osu_text),
+                motion_features(&self.map.notes, kc),
+                rice_shape(&self.map.notes, kc, self.map.timing_points.as_deref(), self.map.bpm),
+                chord_jack_rows(&self.map.notes),
+            );
+            let _ = self.base.set(Some((lean, base_msd.as_ref().map(|m| tiles::Values::from_pairs(&m.values)))));
+        }
+        let length = Some(jsmath::round(self.map.total_length / 1000.0)).filter(|s| s.is_finite() && *s > 0.0);
+        Ok(match self.base.get() {
+            Some(Some((lean, base_msd))) => tiles::rice_tile_chart(lean, base_msd.as_ref(), length, rate),
+            _ => tiles::TileChart::None,
+        })
+    }
+
+    fn estimate_at(&self, rate: f64, adjust_vibro: bool, od: Option<PlayedOd>, ctx: &ChartContext) -> Result<Estimate, Unported> {
+        let (c, msd) = self.classify(rate, adjust_vibro, od, ctx)?;
         let rate_values = msd.as_ref().map(|m| tiles::Values::from_pairs(&m.values));
-        let tile_chart = match c.primary.as_ref().map(|p| p.kind) {
+        let ln_tiles = || {
+            let mut tags: Vec<String> = Vec::new();
+            for hit in &c.analysis.patterns.patterns {
+                let id = hit.id.as_str();
+                if hit.score > 0.0 && tiles::LN_SKILLSET_TAGS.contains(&id) && !tags.iter().any(|t| t == id) {
+                    tags.push(id.to_string());
+                }
+            }
+            tiles::TileChart::Ln(tags)
+        };
+        let hybrid = chart_pipeline::lean::is_hybrid_chart(c.key_count, Some(c.ln_ratio), c.ln_rice_share, c.ln_work_share);
+        let kind = c.primary.as_ref().map(|p| p.kind);
+        let tile_chart = match kind {
             _ if !c.supported => tiles::TileChart::None,
             None => tiles::TileChart::None,
-            Some("ln") => {
-                let mut tags: Vec<String> = Vec::new();
-                for hit in &c.analysis.patterns.patterns {
-                    let id = hit.id.as_str();
-                    if hit.score > 0.0 && tiles::LN_SKILLSET_TAGS.contains(&id) && !tags.iter().any(|t| t == id) {
-                        tags.push(id.to_string());
-                    }
-                }
-                tiles::TileChart::Ln(tags)
+            Some("ln") => ln_tiles(),
+            Some(_) => self.rice_tile_chart(rate, ctx)?,
+        };
+        // the other half counts at 0.75x, 1x and 1.5x for rice and at 1x for LN, and never with vibro taken out or another OD
+        let other = if !hybrid || adjust_vibro || od.is_some() || !c.supported {
+            None
+        } else if kind == Some("ln") && [0.75, 1.0, 1.5].contains(&rate) {
+            match &c.rc {
+                Some(rc) if rc.raw_dan.is_finite() => Some((rc.raw_dan, self.rice_tile_chart(rate, ctx)?.tiles(rate_values.as_ref()))),
+                _ => None,
             }
-            Some(_) => {
-                // The chart's facts are read at 1.0x, as the site stores them.
-                if self.base.get().is_none() {
-                    let (base, base_msd) = self.classify(1.0, false, ctx)?;
-                    let kc = self.map.key_count as f64;
-                    let lean = lean_classification(
-                        base,
-                        compute_note_bpm(self.osu_text),
-                        motion_features(&self.map.notes, kc),
-                        rice_shape(&self.map.notes, kc, self.map.timing_points.as_deref(), self.map.bpm),
-                        chord_jack_rows(&self.map.notes),
-                    );
-                    let _ = self.base.set(Some((lean, base_msd.as_ref().map(|m| tiles::Values::from_pairs(&m.values)))));
-                }
-                let length = Some(jsmath::round(self.map.total_length / 1000.0)).filter(|s| s.is_finite() && *s > 0.0);
-                match self.base.get() {
-                    Some(Some((lean, base_msd))) => tiles::rice_tile_chart(lean, base_msd.as_ref(), length, rate),
-                    _ => tiles::TileChart::None,
-                }
-            }
+        } else if kind.is_some() && kind != Some("ln") && rate == 1.0 && c.ln_ratio >= 0.35 {
+            let rice = c.rc.as_ref().map_or(f64::NAN, |d| d.raw_dan);
+            chart_pipeline::hybrid::rate_hybrid_ln_sections(self.osu_text)?
+                .filter(|l| l.note_share >= 0.3 && l.raw_dan - rice >= 0.5)
+                .map(|l| (l.raw_dan, ln_tiles().tiles(None)))
+        } else {
+            None
         };
         let tiles = tile_chart.tiles(rate_values.as_ref());
         Ok(Estimate {
@@ -209,7 +234,8 @@ impl<'a> Chart<'a> {
             primary: c.primary.as_ref().map(dan),
             rice: c.rc.as_ref().map(dan),
             ln: c.ln.as_ref().map(dan),
-            hybrid: chart_pipeline::lean::is_hybrid_chart(c.key_count, Some(c.ln_ratio), c.ln_rice_share, c.ln_work_share),
+            hybrid,
+            other,
             msd: msd.map(|m| m.values),
             vibro: c.analysis.vibro_analysis.clone(),
             ln_ratio: c.ln_ratio,
@@ -278,6 +304,7 @@ fn estimate_inner(osu_text: &str, options: &Options) -> Result<Estimate, Unporte
         ln_ratio: c.ln_ratio,
         tiles: Vec::new(),
         tile_tags: Vec::new(),
+        other: None,
         tile_chart: tiles::TileChart::None,
     };
     let length_seconds = Some(jsmath::round(map.total_length / 1000.0)).filter(|s| s.is_finite() && *s > 0.0);

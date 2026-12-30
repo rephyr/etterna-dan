@@ -1,6 +1,6 @@
 import { accuracyFromReplay, osuAccuracy, type OsuAccuracy } from "../calc/accuracy.ts";
 import { combine, exactOsu, type Combined } from "../calc/combine.ts";
-import { history, rate, type Chart, type Day, type Result } from "../calc/player.ts";
+import { codeOf, history, rate, type Chart, type Day, type Result } from "../calc/player.ts";
 import { Pool } from "../calc/pool.ts";
 import { gunzip, RATES, Table, toRate, type RateRow } from "../calc/table.ts";
 import { explore, fromEntry, fromFiles, fromHandle, type Folder, type Found } from "../etterna/folder.ts";
@@ -22,7 +22,7 @@ const FILES = !!import.meta.env.VITE_FILES;
 /** osu! charts downloaded for a scores.db without its folder: the hardest ones played well */
 const DOWNLOADS = 400;
 
-interface Extra { notes: number; eligible: boolean; rates: Map<number, RateRow> }
+interface Extra { notes: number; eligible: boolean; print?: string; rates: Map<number, RateRow> }
 type Added = Partial<Record<Game, Profile>>;
 interface Kept { /** Name, game and when it was fetched; `osu` is how older visits said the game */ online?: { name: string; at: number; game?: Game; osu?: boolean }; /** Other games counted together with the first one; older visits kept only osu! */ added?: Added | Profile; profiles: Profile[]; at: number; exact: [string, OsuAccuracy][]; extra: [string, Extra][] }
 
@@ -60,7 +60,7 @@ export function start(root: HTMLElement, mount: Mount) {
     const known = table?.get(key);
     if (known) return known;
     const e = extra.get(key);
-    return e && { notes: e.notes, eligible: e.eligible, at: (r) => { const row = e.rates.get(r); return row ? toRate(row) : null; } };
+    return e && { notes: e.notes, eligible: e.eligible, print: e.print, at: (r) => { const row = e.rates.get(r); return row ? toRate(row) : null; } };
   };
 
   /** The game of the result the others are added to */
@@ -137,19 +137,19 @@ export function start(root: HTMLElement, mount: Mount) {
   }
 
   /** Adds rates to what is known about a chart that isn't in the table */
-  function know(key: string, notes: number, eligible: boolean, rates: [number, RateRow][]) {
-    extra.set(key, { notes, eligible, rates: new Map([...(extra.get(key)?.rates ?? []), ...rates]) });
+  function know(key: string, notes: number, eligible: boolean, rates: [number, RateRow][], print = extra.get(key)?.print) {
+    extra.set(key, { notes, eligible, print, rates: new Map([...(extra.get(key)?.rates ?? []), ...rates]) });
   }
 
   /** An osu! player's plays; what the server knows about their charts saves downloading them */
   async function getOsu(name: string): Promise<{ profile: Profile; learn: () => void }> {
     const { profile, known } = await readOsu!(name);
-    return { profile, learn: () => { for (const [map, r, notes, eligible, row] of known) know(`osu${map}`, notes, eligible, [[r, row]]); } };
+    return { profile, learn: () => { for (const [map, r, notes, eligible, row, print] of known) know(`osu${map}`, notes, eligible, [[r, row]], print); } };
   }
 
   async function getQuaver(name: string): Promise<{ profile: Profile; missing: number; learn: () => void }> {
     const { profile, known, missing } = await readQuaver!(name);
-    return { profile, missing, learn: () => { for (const [map, r, notes, eligible, row] of known) know(`qua${-map}`, notes, eligible, [[r, row]]); } };
+    return { profile, missing, learn: () => { for (const [map, r, notes, eligible, row, print] of known) know(`qua${-map}`, notes, eligible, [[r, row]], print); } };
   }
 
   /** One player's scores from one game */
@@ -168,7 +168,7 @@ export function start(root: HTMLElement, mount: Mount) {
       for (const s of list.filter((s) => /^osu\d+$/.test(s.chart) && osuAccuracy(s.judges).stable >= 0.9)) if (hardest.size < DOWNLOADS) hardest.add(s.chart);
       list = list.filter((s) => hardest.has(s.chart));
     }
-    for (const s of list) if (s.valid && !extra.get(s.chart)?.rates.has(s.rate)) want.set(s.chart, [...new Set([...(want.get(s.chart) ?? []), s.rate])]);
+    for (const s of list) if (s.valid && !extra.get(s.chart)?.rates.has(codeOf(s))) want.set(s.chart, [...new Set([...(want.get(s.chart) ?? []), codeOf(s)])]);
     if (!want.size) return;
     let done = 0;
     doing("osu", { done, total: want.size });
@@ -183,7 +183,7 @@ export function start(root: HTMLElement, mount: Mount) {
           const file = (await local?.(key).catch(() => null)) ?? (await osuChart(key, mirrorFirst).catch(() => null));
           const [chart] = file ? await p.run(file, new Map([[key, rates]]), key) : [];
           if (mine !== run) return;
-          if (chart) know(key, chart.row.notes, chart.row.eligible, rates.map((r, i) => [r, chart.row.rates[i]]));
+          if (chart) know(key, chart.row.notes, chart.row.eligible, rates.map((r, i) => [r, chart.row.rates[i]]), chart.row.print);
           doing("osu", { done: ++done, total: want.size });
           if (performance.now() - last > 700) { compute(); render(); last = performance.now(); }
         }
@@ -260,7 +260,7 @@ export function start(root: HTMLElement, mount: Mount) {
           const job: Promise<void> = p.run(file, want).then((charts) => {
             for (const { row, rates } of charts) {
               if (!left.delete(row.key)) continue;
-              extra.set(row.key, { notes: row.notes, eligible: row.eligible, rates: new Map(rates.map((r, i) => [r, row.rates[i]])) });
+              extra.set(row.key, { notes: row.notes, eligible: row.eligible, print: row.print, rates: new Map(rates.map((r, i) => [r, row.rates[i]])) });
               if (progress && mine === run) progress = { ...progress, done: progress.done + 1 };
             }
             tick();

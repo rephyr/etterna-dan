@@ -4,10 +4,13 @@
 
 import type { Score } from "../etterna/xml.ts";
 import { accuracyFromJudges, type OsuAccuracy } from "./accuracy.ts";
+import { bestCourse, type Course } from "./courses.ts";
 import { countOver, type Side } from "./labels.ts";
 
-export interface ChartRate { dan: number | null; side: Side; tiles: string[]; vibro: boolean; vibroShare: number }
-export interface Chart { notes: number; eligible: boolean; at(rate: number): ChartRate | null }
+export interface ChartRate { dan: number | null; side: Side; tiles: string[]; vibro: boolean; vibroShare: number; /** The other half of a rice and LN hybrid, where it counts too */ other?: { dan: number; tiles: string[] } }
+export interface Chart { notes: number; eligible: boolean; /** The same for every upload and rate edit of a chart */ print?: string; /** By `codeOf` */ at(code: number): ChartRate | null }
+/** The rate a play's chart is rated at, in percent, and 1000 more with HR */
+export const codeOf = (s: Pick<Score, "rate" | "hr">) => s.rate + (s.hr ? 1000 : 0);
 
 export const RICE_SKILLS = ["jack", "tech", "speed", "stamina"];
 export const LN_SKILLS = ["lnhybrid", "lntechnical", "lnwalls", "lnspeed"];
@@ -33,13 +36,17 @@ export interface Play {
   per?: Record<string, number>; fills?: string[];
   /** osu! accuracy at OD 8, 0 to 1 */
   osu: number;
+  /** By both of osu!'s ways to count */
+  accuracy?: OsuAccuracy;
   /** Accuracy a full clear needs, in the same measure; null on an accuracy page for a run too far under a AAA */
   bar: number | null;
   /** osu! accuracy comes from the replay, not from the judgement counts */
   exact: boolean;
+  /** This is the other half of a hybrid, whose play is in the list as well */
+  second?: boolean;
 }
 export interface Skill { id: string; dan: number | null; have: number; need: number; /** The least of the counted plays: a play worth more raises the skill */ floor: number | null }
-export interface Ladder { side: Side; dan: number | null; skills: Skill[] }
+export interface Ladder { side: Side; dan: number | null; skills: Skill[]; /** The passed course that sets the dan, when it is over the average */ course?: Course }
 /** Plays that count and are worth a higher dan than the player's own, one a chart */
 export const playsOver = (r: Result) => countOver(r.accuracy ? r.rice.skills.flatMap((s) => s.dan ?? []) : r.plays.filter((p) => p.status === "counts" && p.side === "rc" && p.dan != null).map((p) => p.dan!), r.rice.dan);
 
@@ -75,14 +82,14 @@ export function creditOffset(accuracy: number, side: Side, jack: boolean): numbe
 
 function judge(score: Score, chart: Chart | undefined, exact: OsuAccuracy | undefined): Play {
   const acc = exact ?? accuracyFromJudges(score.judges);
-  const play: Play = { score, status: "unknown", side: null, skills: [], chartDan: null, dan: null, osu: acc.stable, bar: null, exact: !!exact };
+  const play: Play = { score, status: "unknown", side: null, skills: [], chartDan: null, dan: null, osu: acc.stable, bar: null, exact: !!exact, accuracy: acc };
   const is = (status: Status) => Object.assign(play, { status });
   if (!score.passed) return is("failed");
   if (!score.valid) return is("invalid");
   if (!chart) return play;
   const hits = score.judges.reduce((a, b) => a + b, 0);
   if (hits < chart.notes * 0.97) return is("unfinished");
-  const at = chart.at(score.rate);
+  const at = chart.at(codeOf(score));
   if (!at) return is("rate");
   if (at.dan == null) return is("unrated");
   play.side = at.side;
@@ -99,6 +106,20 @@ function judge(score: Score, chart: Chart | undefined, exact: OsuAccuracy | unde
   return is("outside");
 }
 
+/** A hybrid's play on its other side; null when it isn't worth anything there */
+function secondHalf(first: Play, chart: Chart | undefined): Play | null {
+  const at = first.side && first.status !== "vibro" ? chart?.at(codeOf(first.score)) : null;
+  if (!at?.other || at.vibroShare > 0) return null;
+  const side: Side = at.side === "ln" ? "rc" : "ln", acc = first.accuracy!;
+  const osu = side === "ln" ? acc.v2 : acc.stable, chartDan = Math.max(0.5, at.other.dan);
+  const offset = creditOffset(osu, side, at.other.tiles[0] === "jack");
+  if (offset == null) return null;
+  const dan = Math.max(0.5, chartDan + offset);
+  // Mania Tracker leaves a second skill of speed out here
+  const skills = at.other.tiles.filter((id, i) => i === 0 || id !== "speed");
+  return { ...first, status: "outside", side, skills, chartDan, dan: side === "ln" ? Math.min(17.5, dan) : dan, osu, bar: barFor(side), second: true };
+}
+
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
 /** Mean of the best 20, leaving out strays far under the top five */
@@ -110,7 +131,7 @@ function average(best: Play[]): { dan: number | null; counted: Play[] } {
   return { dan: Math.round(mean(window.map((p) => p.dan!)) * 100) / 100, counted: window };
 }
 
-function ladder(side: Side, clears: Play[]): Ladder {
+function ladder(side: Side, clears: Play[], course?: Course): Ladder {
   const skills = (side === "ln" ? LN_SKILLS : RICE_SKILLS).map((id): Skill => {
     const list = clears.filter((p) => p.skills.includes(id));
     // on rice the second skill of a play adds to the mean but can't open a skill
@@ -123,15 +144,19 @@ function ladder(side: Side, clears: Play[]): Ladder {
   const all = average(clears);
   if (side === "ln") for (const p of all.counted) p.status = "counts";
   const rated = skills.flatMap((s) => (s.dan == null ? [] : [s.dan]));
-  return { side, skills, dan: side === "rc" && rated.length >= 2 ? Math.round(mean(rated) * 100) / 100 : all.dan };
+  const dan = side === "rc" && rated.length >= 2 ? Math.round(mean(rated) * 100) / 100 : all.dan;
+  return course && course.dan > (dan ?? 0) + 0.005 ? { side, skills, dan: course.dan, course } : { side, skills, dan };
 }
 
 export function rate(scores: Score[], chart: (key: string) => Chart | undefined, exact: Map<string, OsuAccuracy> = new Map(), /** Charts that are really another one, so both count once */ same: Map<string, string> = new Map()): Result {
   const plays = scores.map((s) => judge(s, chart(s.chart), exact.get(s.id)));
+  const seconds = plays.flatMap((p) => secondHalf(p, chart(p.score.chart)) ?? []);
+  // every upload and rate of a chart is one chart
+  const one = (key: string) => { const k = same.get(key) ?? key; return chart(k)?.print || k; };
   const best = new Map<string, Play>();
-  for (const p of plays) {
+  for (const p of [...plays, ...seconds]) {
     if (p.dan == null) continue;
-    const slot = `${p.side}${same.get(p.score.chart) ?? p.score.chart}`;
+    const slot = `${p.side}${one(p.score.chart)}`;
     const other = best.get(slot);
     if (!other || p.dan > other.dan!) {
       if (other) other.status = "repeat";
@@ -140,9 +165,9 @@ export function rate(scores: Score[], chart: (key: string) => Chart | undefined,
   }
   const clears = [...best.values()].sort((a, b) => b.dan! - a.dan!);
   return {
-    plays,
-    rice: ladder("rc", clears.filter((p) => p.side === "rc")),
-    ln: ladder("ln", clears.filter((p) => p.side === "ln")),
+    plays: [...plays, ...seconds.filter((p) => p.status !== "repeat")],
+    rice: ladder("rc", clears.filter((p) => p.side === "rc"), bestCourse(scores, "rc")),
+    ln: ladder("ln", clears.filter((p) => p.side === "ln"), bestCourse(scores, "ln")),
     unknown: plays.filter((p) => p.status === "unknown").map((p) => p.score),
   };
 }
@@ -157,7 +182,7 @@ export function history(result: Result): Day[] {
     const day = p.score.when.slice(0, 10);
     days.set(day, [...(days.get(day) ?? []), p]);
   }
-  const best = new Map<string, Play>();
+  const best = new Map<string, Play>(), scores = result.plays.map((p) => p.score);
   const out: Day[] = [];
   for (const date of [...days.keys()].sort()) {
     const list = days.get(date)!;
@@ -165,7 +190,7 @@ export function history(result: Result): Day[] {
     if (list.length < 3) continue;
     const clears = [...best.values()].map((p) => ({ ...p })).sort((a, b) => b.dan! - a.dan!);
     const top = list.map((p) => p.dan!).sort((a, b) => b - a).slice(0, 3);
-    out.push({ date, level: Math.round(mean(top) * 100) / 100, dan: ladder("rc", clears).dan, plays: list.length });
+    out.push({ date, level: Math.round(mean(top) * 100) / 100, dan: ladder("rc", clears, bestCourse(scores, "rc", date)).dan, plays: list.length });
   }
   return out;
 }

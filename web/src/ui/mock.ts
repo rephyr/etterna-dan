@@ -1,5 +1,5 @@
 // Dev only: shows a design with a real result, without the app behind it.
-// ?state=start | error | reading | result | partial | thin | shared | both | three
+// ?state=start | error | reading | result | partial | thin | shared | both | three | course
 import { cleanResult } from "../calc/clean.ts";
 import { rate } from "../calc/player.ts";
 import type { Score } from "../etterna/xml.ts";
@@ -16,6 +16,7 @@ export async function preview(mount: Mount) {
     choose: { kind: "choose", profiles: [{ name: f.name, scores: 4523, last: "2026-12-26 10:00:00" }, { name: "accuracy arc 2", scores: 1, last: "" }] },
     result: { kind: "result", view: { ...base, profiles: [f.name, "accuracy arc 2"] } },
     partial: { kind: "result", view: { ...base, progress: { done: 132, total: 410 }, needsSongs: true } },
+    course: { kind: "result", view: { ...base, result: { ...f.result, rice: { ...f.result.rice, dan: 14.31, course: { name: "REFORM Delta", dan: 14.31 } } } } },
     // a new player: three plays, no dan yet
     thin: { kind: "result", view: { ...base, name: "a", days: [], result: { ...rate([], () => undefined), plays: top.slice(0, 3) } } },
     both: { kind: "result", view: { ...base, name: "Player", profiles: ["Player"], names: { etterna: "Player", osu: "Player2" }, games: { show: "both", dans: { both: 13.07, etterna: 13.06, osu: 10.57 } } } },

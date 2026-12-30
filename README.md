@@ -12,15 +12,16 @@ Scores are fetched by osu! or EtternaOnline name. Etterna's and osu!stable's own
    With an EtternaOnline name, the player's best 750 scores overall and best 500 by chordjack are fetched from its public API instead.
 2. **Each chart gets a dan** at the rate it was played, from [Mania Tracker's dan calculator](https://github.com/aleju03/mania-tracker/tree/main/algorithms) compiled to WebAssembly. Charts are found by their Etterna chart key in a table that ships with the site (`charts.bin`, 0.7x to 2.0x). Charts that aren't in it are rated on the spot when the visitor opens their Etterna or Songs folder.
 3. **Accuracy becomes osu! accuracy** at OD 8. With the `ReplaysV2` folder it is exact. From the judgement counts alone it is an estimate, 0.11 points off (rms) on 4400 of one player's replays.
-4. **A play is worth** its chart's dan, a bit more or less by accuracy. 96% is a pass. Each skill is the mean of the 20 best charts filed under it, and the overall dan is the mean of the skills. These rules are Mania Tracker's.
+4. **A play is worth** its chart's dan, a bit more or less by accuracy. 96% is a pass. Each skill is the mean of the 20 best charts filed under it, and the overall dan is the mean of the skills. These rules are Mania Tracker's. So are the ones for rice and LN hybrids, HR, and dan courses passed in osu!, which set a minimum dan.
 
 ### Differences from Mania Tracker
 
 - 4K only.
 - Etterna doesn't record releases, so LN dans judge the heads only and are rougher.
-- Dan course clears are not credited on their own; a course counts as the chart it is.
-- The same chart uploaded twice with different notes or timing counts as two charts.
-- The rice half of rice-and-LN hybrids is not credited separately.
+- osu! plays by name are the top 200. For players on the leaderboard the server also saves new plays every 4 hours, as Mania Tracker does for players it tracks, and they can add older ones from `scores.db`.
+- Dan courses count from their own osu! uploads only, not from copies or Etterna versions. Mania Tracker's skillset practice charts are not credited, because its list isn't public.
+- Uploads and rate edits of one chart are matched by their columns in order (`print` in `calc/sm-dan`). Copies with notes added or cut off count as another chart.
+- Plays with Difficulty Adjust are left out.
 
 ## Leaderboard
 

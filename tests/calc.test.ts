@@ -15,6 +15,8 @@ import { combine } from "../web/src/calc/combine.ts";
 import { readOsuFiles } from "../web/src/osu/files.ts";
 import { osuDb, scoresDb, type TestChart } from "./osu-db.ts";
 import { checkedPlays, compact, mapsToCheck, ownPlay, ownPlays, readOwn, toProfile, withChecked, type OsuPlay } from "../web/src/osu/scores.ts";
+import { courseOffset, coursePass } from "../web/src/calc/courses.ts";
+import { canCount, ratedAt } from "../web/src/osu/scores.ts";
 import { explain } from "../web/src/ui/contract.ts";
 import { engine } from "../tools/node-engine.ts";
 
@@ -358,4 +360,58 @@ test("osu! plays on unranked maps: which are sent, and what the server takes", (
   assert.deepEqual([taken[0], taken[1], taken[4], taken[8]], [good[0], "t", 100, 1]);
   assert.equal(toProfile({ id: 1, name: "n", country: null, plays: [taken] }).scores[0].own, true);
   for (const no of [{ ...map, ranked: 1 }, { ...map, ranked: 4 }, { ...map, cs: 7 }, { ...map, mode: "osu" }, undefined]) assert.equal(ownPlay(good, no), null);
+});
+
+test("a passed dan course is the least the dan can be", () => {
+  const near = (a: number | null, b: number) => assert.ok(a != null && Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  near(courseOffset(0.96, "rc"), 0); near(courseOffset(0.98, "rc"), 0.31); near(courseOffset(1, "rc"), 0.45); near(courseOffset(0.95, "rc"), -0.29);
+  assert.equal(courseOffset(0.939, "rc"), null); assert.equal(courseOffset(0.969, "ln"), null);
+  const gamma = (o: Partial<Score> = {}) => score({ id: "g", chart: "osu2259548", osu: true, judges: [900, 40, 60, 0, 0, 0], ...o }); // 98%
+  assert.deepEqual(coursePass(gamma()), { side: "rc", name: "REFORM Gamma", dan: 13.31 });
+  for (const no of [{ nofail: true }, { rate: 75 }, { valid: false }, { chart: "osu1" }, { osu: undefined }]) assert.equal(coursePass(gamma(no)), null);
+  const others = Array.from({ length: 10 }, (_, i) => score({ id: `S${i}`, chart: key(i) }));
+  const r = rate([...others, gamma()], (k) => (k.startsWith("X") ? chart(10, [parseInt(k.slice(1, 13), 16) % 2 ? "jack" : "tech"]) : undefined));
+  assert.equal(r.rice.dan, 13.31); assert.equal(r.rice.course?.name, "REFORM Gamma"); assert.ok(r.rice.skills[0].dan! < 12);
+  assert.equal(rate(others, () => chart(15)).rice.course, undefined);
+  assert.equal(rate([...others, gamma()], (k) => (k.startsWith("X") ? chart(15) : undefined)).rice.course, undefined);
+  assert.equal(rate([gamma()], () => undefined).rice.dan, 13.31);
+});
+
+test("a shared link keeps the course", async () => {
+  const back = (await unpack(await pack("e", rate([score({ chart: "osu2259548", osu: true })], () => undefined))))!;
+  assert.equal(back.result.rice.course?.name, "REFORM Gamma");
+});
+
+test("hybrids count on both sides, uploads of one chart once, and HR has its own dan", () => {
+  const hybrid = chart(12, ["lnhybrid"], { side: "ln", other: { dan: 10, tiles: ["tech", "speed"] } });
+  const plays = Array.from({ length: 5 }, (_, i) => score({ id: `S${i}`, chart: key(i), judges: [1000, 0, 0, 0, 0, 0] }));
+  const r = rate(plays, () => hybrid);
+  assert.equal(r.plays.length, 10);
+  assert.equal(r.ln.dan, 12.7);
+  assert.equal(r.rice.skills.find((s) => s.id === "tech")!.dan, 11.5);
+  assert.equal(r.rice.skills.find((s) => s.id === "speed")!.have, 0);
+  const copies = rate(plays, () => ({ ...chart(10), print: "abc" }));
+  assert.equal(copies.plays.filter((p) => p.status === "repeat").length, 4);
+  const codes: number[] = [];
+  rate([score({ hr: true, rate: 150 })], () => ({ ...chart(10), at: (c) => { codes.push(c); return null; } }));
+  assert.equal(codes[0], 1150);
+  const api = (mods: string[]) => ({ mods: mods.map((acronym) => ({ acronym })), statistics: { perfect: 9 }, ended_at: "", passed: true, beatmap: { id: 5, cs: 4, version: "v", mode: "mania" }, beatmapset: { title: "t", artist: "a" } });
+  const [plain, hr, nf] = compact([api(["CL"]), api(["HR", "DT"]), api(["NF"])]);
+  assert.equal(plain.length, 8);
+  assert.deepEqual([plain, hr, nf].map(ratedAt), [[5, 100], [5, 1150], [5, 100]]);
+  const { scores } = toProfile({ name: "n", plays: [plain, hr, nf] });
+  assert.deepEqual(scores.map((s) => [!!s.hr, !!s.nofail]), [[false, false], [true, false], [false, true]]);
+});
+
+test("the table keeps hybrids and prints", () => {
+  const rates: ChartRow["rates"] = RATES.map((r) => (r === 150 ? [12, "ln", "lnhybrid", 0, 0, [10.5, "tech,speed"]] : [9, "rc", "tech", 0, 0]));
+  const t = new Table(packTable([{ key: key(3), notes: 9, eligible: true, rates, print: "00ab12cd34ef" }, { key: key(4), notes: 9, eligible: true, rates }]));
+  assert.equal(t.get(key(3))!.print, "00ab12cd34ef"); assert.equal(t.get(key(4))!.print, undefined);
+  assert.deepEqual(t.get(key(3))!.at(150)!.other, { dan: 10.5, tiles: ["tech", "speed"] });
+  assert.equal(t.get(key(3))!.at(100)!.other, undefined);
+});
+
+test("saved plays: only the ones that can count", () => {
+  const play = (good: number, changed: 0 | 1 = 0): OsuPlay => [1, "t", "v", "a", 100, "", [good, 0, 0, 0, 0, 100 - good], changed];
+  assert.deepEqual([play(97), play(91), play(80), play(99, 1)].map(canCount), [true, true, false, false]);
 });
