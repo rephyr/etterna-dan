@@ -123,7 +123,7 @@ export function createList(onSkill: (id: string) => void, spread: (id: number) =
       : info?.floor != null ? `${title(skillName(skill))} is the average of these. A new play worth more than ${info.floor.toFixed(2)} raises it.`
       : info ? "A skill is the average of its 20 best charts, and has a dan from 4 on."
       : result.accuracy ? "Worth is the chart's dan plus what the accuracy adds. Under a AAA it takes away instead."
-      : "Best first. Worth is the chart's dan, moved up or down by your accuracy.");
+      : "Only your 20 best charts in each skill count. Worth is the chart's dan, moved up or down by your accuracy.");
 
     why.hidden = !others;
     if (others) {

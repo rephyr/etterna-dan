@@ -233,6 +233,16 @@ test("scores.db and osu!.db: 4K mania only, unranked too, by name, with rates, o
   assert.throws(() => readOsuFiles(buffer(scoresDb([s("d")])), buffer(osuDb(charts))), /no 4K/);
 });
 
+test("osu!trainer copies don't take the original's id", () => {
+  const buffer = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer;
+  const c = (hash: string, id: number, version: string, tags?: string): TestChart => ({ hash, id, version, tags, title: "Song", artist: "Artist", folder: "Set", file: `${hash}.osu`, status: 2 });
+  const s = (hash: string) => ({ hash, who: "Me", judges: [900, 90, 10, 0, 0, 0], mods: 0, when: Date.UTC(2026, 0, 1) });
+  const charts = [c("a", 5, "x_x 0.75x (116bpm)"), c("b", 5, "x_x"), c("d", 6, "Hard 0.85x (115bpm) OD8"), c("e", 7, "Hard OD8", "jack osutrainer"), c("f", 8, "x_x 0.95x")];
+  const { profiles, paths } = readOsuFiles(buffer(scoresDb(charts.map((x) => s(x.hash)))), buffer(osuDb(charts)));
+  assert.deepEqual(profiles[0].scores.map((x) => x.chart), ["osu-a", "osu5", "osu-d", "osu-e", "osu8"]);
+  assert.equal(paths.get("osu-a"), "Songs/Set/a.osu");
+});
+
 test("accuracy dan: every play, by how much of each skillset the chart has", () => {
   const known = (k: string) => (k === key(99) ? undefined : chart(Number.parseInt(k.slice(1, 13), 16)));
   const run = (n: number, o: Partial<Score> = {}) => score({ id: `S${n}${o.wife ?? ""}`, chart: key(n), wife: 0.998, judges: [1000, 0, 0, 0, 0, 0], sets: [10, 20, 5, 0, 0, 0, 0], ...o });

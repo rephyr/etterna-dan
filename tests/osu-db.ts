@@ -1,5 +1,5 @@
 // Writes osu!stable's scores.db and osu!.db, for tests.
-export interface TestChart { hash: string; id: number; title: string; artist: string; version: string; folder: string; file: string; status: number; mode?: number; keys?: number; stars?: number }
+export interface TestChart { hash: string; id: number; title: string; artist: string; version: string; folder: string; file: string; status: number; mode?: number; keys?: number; stars?: number; tags?: string }
 export interface TestScore { hash: string; who: string; judges: number[]; mods: number; when: number; mode?: number }
 
 class Writer {
@@ -38,7 +38,7 @@ export function osuDb(charts: TestChart[], version = 20250401): Buffer {
     }
     w.i32(100).i32(100000).i32(5000).i32(2);
     for (let i = 0; i < 2; i++) w.f64(300).f64(0).u8(1);
-    w.i32(c.id).i32(c.id + 9e6).i32(0).i32(0).u16(0).f32(0.7).u8(c.mode ?? 3).str("").str("tags of the chart").u16(0).str("").u8(0).i64(0n).u8(0).str(c.folder).i64(0n);
+    w.i32(c.id).i32(c.id + 9e6).i32(0).i32(0).u16(0).f32(0.7).u8(c.mode ?? 3).str("").str(c.tags ?? "tags of the chart").u16(0).str("").u8(0).i64(0n).u8(0).str(c.folder).i64(0n);
     w.u8(0).u8(0).u8(0).u8(0).u8(0).i32(0).u8(20);
   }
   return w.i32(0).done();

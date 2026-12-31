@@ -32,6 +32,8 @@ interface LocalChart { /** The chart's key on this site */ key: string; id: numb
 const MANIA = 3, DT = 64, HT = 256;
 /** Ranked, approved, loved */
 const RANKED = new Set([4, 5, 7]);
+/** Rate copies made with osu!trainer keep the original's id but are other charts: its tag, or how it names them */
+const isCopy = (tags: string, version: string) => /\bosutrainer\b/i.test(tags) || /\d(\.\d+)?x \(\d+bpm\)/.test(version);
 
 /** The 4K mania charts in osu!.db, by hash; null for every other chart */
 export function readCharts(buffer: ArrayBuffer): Map<string, LocalChart | null> {
@@ -63,14 +65,16 @@ export function readCharts(buffer: ArrayBuffer): Map<string, LocalChart | null> 
     const id = r.i32();
     r.skip(4 + 4 + 4 + 2 + 4);
     const mode = r.u8();
-    r.str(false); r.str(false); r.skip(2); r.str(false); r.skip(1 + 8 + 1);
+    r.str(false);
+    const tags = r.str();
+    r.skip(2); r.str(false); r.skip(1 + 8 + 1);
     const folder = r.str();
     r.skip(8 + 5 + (old ? 2 : 0) + 4 + 1);
     if (mode !== MANIA || keys !== 4) { if (!out.has(hash)) out.set(hash, null); continue; }
-    // a chart that was never uploaded, or a second version of one that was, has no id of its own: its hash is its key
+    // a chart that was never uploaded, or a changed copy of one that was, has no id of its own: its hash is its key
     const c: LocalChart = { key: `osu-${hash}`, id, ranked: RANKED.has(status), title, artist, version: name, path: `Songs/${folder.replace(/\\/g, "/")}/${file}`, stars };
     const other = byId.get(id);
-    if (id > 0 && (!other || (c.ranked && !other.ranked))) byId.set(id, c);
+    if (id > 0 && !isCopy(tags, name) && (!other || (c.ranked && !other.ranked))) byId.set(id, c);
     out.set(hash, c);
   }
   for (const [id, c] of byId) c.key = `osu${id}`;
